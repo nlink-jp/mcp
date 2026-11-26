@@ -28,6 +28,9 @@ const (
 )
 
 func (k ServerKind) String() string {
+	if k < 0 || k > ServerModernOnly {
+		return "unknown"
+	}
 	return [...]string{"legacy", "dual", "modern"}[k]
 }
 

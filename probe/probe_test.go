@@ -141,3 +141,39 @@ func TestAServerThatStopsReadingDoesNotHoldTheProbe(t *testing.T) {
 		t.Errorf("%s after %v", r.Outcome, time.Since(begin))
 	}
 }
+
+// Review F7 / design §6.2: a DiscoverResult without an array of versions is a
+// violation.
+func TestSupportedVersionsNotAnArrayIsAViolation(t *testing.T) {
+	inR, inW := io.Pipe()
+	outR, outW := io.Pipe()
+	go func() {
+		sc := bufio.NewScanner(inR)
+		for sc.Scan() {
+			var m struct {
+				ID     json.RawMessage
+				Method string
+			}
+			_ = json.Unmarshal(sc.Bytes(), &m)
+			switch m.Method {
+			case "server/discover":
+				io.WriteString(outW, `{"jsonrpc":"2.0","id":`+string(m.ID)+`,"result":{"resultType":"complete","supportedVersions":"2026-07-28"}}`+"\n")
+			case "initialize":
+				io.WriteString(outW, `{"jsonrpc":"2.0","id":`+string(m.ID)+`,"result":{"protocolVersion":"2025-11-25","capabilities":{}}}`+"\n")
+			case "tools/list":
+				io.WriteString(outW, `{"jsonrpc":"2.0","id":`+string(m.ID)+`,"result":{"tools":[]}}`+"\n")
+			}
+		}
+	}()
+	defer inW.Close()
+	r := Run(context.Background(), ClientDual, outR, inW, ClientOptions{StepTimeout: time.Second})
+	if len(r.Violations) != 1 || !strings.Contains(r.Violations[0], "supportedVersions") {
+		t.Errorf("violations %v", r.Violations)
+	}
+}
+
+func TestKindStringsOutOfRange(t *testing.T) {
+	if ServerKind(9).String() != "unknown" || ClientKind(-1).String() != "unknown" {
+		t.Error("out-of-range kinds")
+	}
+}

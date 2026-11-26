@@ -141,6 +141,8 @@ func runClient(ctx context.Context, args []string, stdout, stderr io.Writer) int
 	}()
 
 	rep := probe.Run(ctx, kind, pr, childIn, probe.ClientOptions{StepTimeout: *stepTimeout, RequestVersion: *requestVersion})
+	// Run's reader keeps draining pr after Run returns, so a server that keeps
+	// talking never blocks the copy below (review F1).
 
 	_ = childIn.Close()
 	exitedAlone := false

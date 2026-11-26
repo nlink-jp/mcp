@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -16,6 +17,28 @@ import (
 func TestMain(m *testing.M) {
 	if args := os.Getenv("MCPPROBE_AS_SERVER"); args != "" {
 		os.Exit(run(context.Background(), strings.Fields(args), os.Stdin, os.Stdout, os.Stderr))
+	}
+	if os.Getenv("MCPPROBE_CHATTY") != "" {
+		// A conformant modern server that keeps talking after tools/list.
+		sc := bufio.NewScanner(os.Stdin)
+		for sc.Scan() {
+			var m struct {
+				ID     json.RawMessage
+				Method string
+			}
+			_ = json.Unmarshal(sc.Bytes(), &m)
+			res := `{"resultType":"complete","supportedVersions":["2026-07-28"],"capabilities":{},"ttlMs":0,"cacheScope":"public"}`
+			if m.Method == "tools/list" {
+				res = `{"resultType":"complete","tools":[],"ttlMs":0,"cacheScope":"public"}`
+			}
+			os.Stdout.WriteString(`{"jsonrpc":"2.0","id":` + string(m.ID) + `,"result":` + res + "}\n")
+			if m.Method == "tools/list" {
+				for i := 0; i < 5000; i++ {
+					os.Stdout.WriteString(`{"jsonrpc":"2.0","method":"notifications/message","params":{"level":"info","data":"` + strings.Repeat("x", 200) + `"}}` + "\n")
+				}
+			}
+		}
+		os.Exit(0)
 	}
 	if os.Getenv("MCPPROBE_CRASH") != "" {
 		os.Exit(3) // a server that dies at once
@@ -103,5 +126,24 @@ func TestUsageErrors(t *testing.T) {
 		if code := run(context.Background(), args, nil, &out, &errb); code != 2 {
 			t.Errorf("%v: code %d", args, code)
 		}
+	}
+}
+
+// Review F1: a server that keeps writing after the probe is done does not
+// stop the report.
+func TestChattyServerDoesNotHang(t *testing.T) {
+	t.Setenv("MCPPROBE_CHATTY", "1")
+	var out, errb bytes.Buffer
+	done := make(chan int, 1)
+	go func() {
+		done <- run(context.Background(), []string{"client", "-era", "modern", "-step-timeout", "2s", "-expect", "modern", "--", os.Args[0]}, nil, &out, &errb)
+	}()
+	select {
+	case code := <-done:
+		if code != 0 || !strings.Contains(out.String(), `"outcome": "modern"`) {
+			t.Errorf("code %d report %s", code, out.String())
+		}
+	case <-time.After(15 * time.Second):
+		t.Fatal("mcpprobe client hung")
 	}
 }

@@ -21,6 +21,9 @@ const (
 )
 
 func (k ClientKind) String() string {
+	if k < 0 || k > ClientModernOnly {
+		return "unknown"
+	}
 	return [...]string{"legacy", "dual", "modern"}[k]
 }
 
@@ -85,13 +88,26 @@ func Run(ctx context.Context, kind ClientKind, in io.Reader, out io.Writer, opts
 	}
 	rep := Report{Kind: kind.String(), Steps: []Step{}, Violations: []string{}, Warnings: []string{}}
 	p := &prober{out: out, lines: make(chan string, 64), readErr: make(chan error, 1), timeout: opts.StepTimeout, report: &rep}
+	finished := make(chan struct{})
+	defer close(finished)
 	go func() {
 		sc := bufio.NewScanner(in)
 		sc.Buffer(make([]byte, 64<<10), 16<<20)
 		for sc.Scan() {
-			p.lines <- sc.Text()
+			select {
+			case p.lines <- sc.Text():
+			case <-finished:
+				// Run is over: keep draining, so a chatty server never
+				// blocks on its stdout, and drop what it says.
+			}
 		}
-		p.readErr <- errors.New("the server closed its stdout")
+		// A line over the scanner's cap stops it: drain the rest unread, so
+		// the server never blocks on its stdout.
+		_, _ = io.Copy(io.Discard, in)
+		select {
+		case p.readErr <- errors.New("the server closed its stdout"):
+		default:
+		}
 	}()
 
 	var err error
@@ -241,6 +257,11 @@ func (p *prober) dual(ctx context.Context, fallback bool) error {
 	case err == nil && a.Error == nil:
 		var d struct {
 			SupportedVersions []string `json:"supportedVersions"`
+		}
+		if json.Unmarshal(a.Result, &d) != nil || d.SupportedVersions == nil {
+			// A result to server/discover is a modern server's answer, and a
+			// DiscoverResult's supportedVersions MUST be an array of strings.
+			p.violation("server/discover: supportedVersions is not an array of strings")
 		}
 		if json.Unmarshal(a.Result, &d) == nil && d.SupportedVersions != nil && contains(d.SupportedVersions, modernVersion) {
 			p.checkModern("server/discover", a.Result, true)
