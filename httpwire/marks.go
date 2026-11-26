@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"unicode/utf8"
 )
 
 // Mark is one x-mcp-header annotation: where the annotated property is (the
@@ -134,7 +135,7 @@ func (w *walker) eachInArray(raw json.RawMessage, path []string, depth int) erro
 }
 
 func (w *walker) mark(raw, typ json.RawMessage, path []string, reachable bool) error {
-	where := "/" + strings.Join(path, "/")
+	where := clip("/" + strings.Join(path, "/"))
 	if !reachable {
 		return fmt.Errorf("httpwire: x-mcp-header at %s is not reached through properties alone", where)
 	}
@@ -147,7 +148,7 @@ func (w *walker) mark(raw, typ json.RawMessage, path []string, reachable bool) e
 	}
 	lower := strings.ToLower(name)
 	if w.seen[lower] {
-		return fmt.Errorf("httpwire: x-mcp-header %q is used twice (ignoring case)", name)
+		return fmt.Errorf("httpwire: x-mcp-header %q is used twice (ignoring case)", clip(name))
 	}
 	w.seen[lower] = true
 	w.marks = append(w.marks, Mark{Path: append([]string{}, path...), Header: name})
@@ -191,6 +192,24 @@ func isToken(s string) bool {
 		}
 	}
 	return len(s) > 0
+}
+
+// clip bounds a peer value quoted in an error message: at most 128 bytes, on
+// a rune boundary, control characters as '?' (design §1).
+func clip(s string) string {
+	if len(s) > 128 {
+		cut := 128
+		for cut > 0 && !utf8.RuneStart(s[cut]) {
+			cut--
+		}
+		s = s[:cut]
+	}
+	return strings.Map(func(r rune) rune {
+		if r < 0x20 || r == 0x7f {
+			return '?'
+		}
+		return r
+	}, s)
 }
 
 func isObject(raw json.RawMessage) bool {

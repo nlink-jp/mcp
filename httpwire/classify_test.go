@@ -80,7 +80,7 @@ func TestClassifySnippetIsBounded(t *testing.T) {
 	o := Classify(json.RawMessage(`1`), 502, "text/plain", []byte(strings.Repeat("é", 500)))
 	var m struct{ Error struct{ Message string } }
 	_ = json.Unmarshal(o.Body, &m)
-	if len(m.Error.Message) > 250 {
+	if len(m.Error.Message) > len("upstream answered HTTP 502: ")+maxSnippet {
 		t.Errorf("message of %d bytes", len(m.Error.Message))
 	}
 }

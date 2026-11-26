@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 )
 
 // Header names (spec streamable-http §Request Metadata). net/http stores them
@@ -70,7 +71,7 @@ func RequestHeaders(body []byte, legacyVersion string, s Schemas) (http.Header, 
 	switch method {
 	case "tools/call", "prompts/get":
 		if p.Name == nil {
-			return nil, fmt.Errorf("httpwire: %s without params.name", method)
+			return nil, fmt.Errorf("httpwire: %s without params.name", clip(method))
 		}
 		h.Set(HeaderName, EncodeValue(*p.Name))
 	case "resources/read":
@@ -93,7 +94,7 @@ func RequestHeaders(body []byte, legacyVersion string, s Schemas) (http.Header, 
 		}
 		str, present, err := ParamValue(v)
 		if err != nil {
-			return nil, fmt.Errorf("httpwire: argument %v of %s: %w", m.Path, *p.Name, err)
+			return nil, fmt.Errorf("httpwire: argument %s of %s: %w", clip(strings.Join(m.Path, "/")), clip(*p.Name), err)
 		}
 		if present {
 			h.Set(HeaderParamPrefix+m.Header, EncodeValue(str))

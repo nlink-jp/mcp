@@ -12,7 +12,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
-	"math"
+	"math/big"
 	"strconv"
 	"strings"
 )
@@ -79,11 +79,28 @@ func ParamValue(v json.RawMessage) (s string, present bool, err error) {
 			}
 			return strconv.FormatInt(n, 10), true, nil
 		}
-		f, err := strconv.ParseFloat(string(t), 64)
-		if err != nil || math.IsInf(f, 0) || f != math.Trunc(f) || f > maxSafeInteger || f < -maxSafeInteger {
+		// Read the literal exactly: 42.0 and 1e3 are integers, 1.0000000000000000001
+		// is not, however a float64 would round it. A huge exponent is refused
+		// before big.Rat expands it.
+		if len(t) > 64 || exponentTooLarge(string(t)) { // no safe integer needs a longer literal
 			return "", false, ErrUnmirrorable
 		}
-		return strconv.FormatInt(int64(f), 10), true, nil
+		r, ok := new(big.Rat).SetString(string(t))
+		if !ok || !r.IsInt() || r.Num().CmpAbs(big.NewInt(maxSafeInteger)) > 0 {
+			return "", false, ErrUnmirrorable
+		}
+		return r.Num().String(), true, nil
 	}
 	return "", false, ErrUnmirrorable
+}
+
+// exponentTooLarge reports an exponent whose magnitude cannot give a value in
+// the safe integer range (|exponent| > 400 is far beyond any such literal).
+func exponentTooLarge(lit string) bool {
+	i := strings.IndexAny(lit, "eE")
+	if i < 0 {
+		return false
+	}
+	exp, err := strconv.Atoi(strings.TrimPrefix(lit[i+1:], "+"))
+	return err != nil || exp > 400 || exp < -400
 }

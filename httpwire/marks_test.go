@@ -105,3 +105,12 @@ func FuzzValidateMarks(f *testing.F) {
 		}
 	})
 }
+
+// Review F6 / design §1: peer values in error messages are bounded and clean.
+func TestMarkErrorsAreBounded(t *testing.T) {
+	long := strings.Repeat("p\n", 2000)
+	_, err := ValidateMarks(json.RawMessage(`{"type":"object","properties":{"` + long + `":{"type":"number","x-mcp-header":"N"}}}`))
+	if err == nil || len(err.Error()) > 300 || strings.Contains(err.Error(), "\n") {
+		t.Errorf("error of %d bytes: %q", len(err.Error()), err)
+	}
+}

@@ -59,6 +59,12 @@ func TestParamValue(t *testing.T) {
 		{`-9007199254740991`, "-9007199254740991", true, false},
 		{`9007199254740992`, "", false, true},
 		{`1.5`, "", false, true},
+		{`1.0000000000000000001`, "", false, true}, // review F9
+		{`1e-400`, "", false, true},
+		{`1e999999999`, "", false, true},
+		{`4.2e1`, "42", true, false},
+		{`-0`, "0", true, false},
+		{`1.` + strings.Repeat("0", 100), "", false, true},
 		{`1e400`, "", false, true},
 		{`true`, "true", true, false},
 		{`false`, "false", true, false},
