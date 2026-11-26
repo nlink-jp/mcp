@@ -858,3 +858,32 @@ func TestPingDuringOpenIsAnswered(t *testing.T) {
 		return false
 	})
 }
+
+// Fix-diff L1 / design §4.1: a write that finishes as the deadline comes is
+// not ErrNotSent, and abort is not called.
+func TestWriteFinishingAtTheDeadlineIsSent(t *testing.T) {
+	for i := 0; i < 100; i++ {
+		release := make(chan struct{})
+		w := &gatedWriter{release: release}
+		var aborts atomic.Int32
+		c, _ := NewLineConn(strings.NewReader(""), w, func() { aborts.Add(1) }, LineOptions{})
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+		stop := context.AfterFunc(ctx, func() { close(release) })
+		err := c.Send(ctx, []byte(`{}`))
+		stop()
+		cancel()
+		if err == nil {
+			if aborts.Load() != 0 {
+				t.Fatalf("run %d: a sent write called abort", i)
+			}
+		} else if !errors.Is(err, ErrNotSent) || aborts.Load() != 1 {
+			t.Fatalf("run %d: err %v aborts %d", i, err, aborts.Load())
+		}
+	}
+}
+
+// gatedWriter blocks each Write until release is closed.
+type gatedWriter struct{ release chan struct{} }
+
+func (g *gatedWriter) Write(p []byte) (int, error) { <-g.release; return len(p), nil }
+func (g *gatedWriter) Close() error                { return nil }
