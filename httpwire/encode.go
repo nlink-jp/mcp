@@ -73,6 +73,9 @@ func ParamValue(v json.RawMessage) (s string, present bool, err error) {
 	case string(t) == "null":
 		return "", false, nil
 	case t[0] == '-' || (t[0] >= '0' && t[0] <= '9'):
+		if !json.Valid(t) { // big.Rat would also read 4/2 or 0x10
+			return "", false, ErrUnmirrorable
+		}
 		if n, err := strconv.ParseInt(string(t), 10, 64); err == nil {
 			if n > maxSafeInteger || n < -maxSafeInteger {
 				return "", false, ErrUnmirrorable

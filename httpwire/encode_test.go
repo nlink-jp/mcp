@@ -64,6 +64,8 @@ func TestParamValue(t *testing.T) {
 		{`1e999999999`, "", false, true},
 		{`4.2e1`, "42", true, false},
 		{`-0`, "0", true, false},
+		{`4/2`, "", false, true},
+		{`0x10`, "", false, true},
 		{`1.` + strings.Repeat("0", 100), "", false, true},
 		{`1e400`, "", false, true},
 		{`true`, "true", true, false},
