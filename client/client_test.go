@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -733,4 +734,127 @@ func TestSendAfterAbortIsNotSent(t *testing.T) {
 	if aborted != 1 {
 		t.Errorf("abort called %d times", aborted)
 	}
+}
+
+// Review F3: an answer that arrived before the peer exited is the answer.
+func TestAnswerBeforeExitIsNotClosed(t *testing.T) {
+	for i := 0; i < 200; i++ {
+		f := newFake(t, true, func(f *fake, m msg) []string {
+			if m.Method == "server/discover" {
+				f.write(result(m.ID, discoverOK))
+				f.stdoutW.Close()
+			}
+			return nil
+		})
+		if _, err := open(t, f, testOpts); err != nil {
+			t.Fatalf("run %d: %v", i, err)
+		}
+	}
+}
+
+// Review F4: ErrClosed wraps its cause.
+func TestErrClosedWrapsTheCause(t *testing.T) {
+	f := modernFake(t, func(f *fake, m msg) []string {
+		return []string{result(m.ID, `{"content":[{"type":"text","text":"`+strings.Repeat("x", 1<<17)+`"}]}`)}
+	})
+	c, err := open(t, f, testOpts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = c.CallTool(context.Background(), "x", nil, nil)
+	if !errors.Is(err, ErrClosed) || !errors.Is(err, ErrLineTooLong) {
+		t.Errorf("got %v", err)
+	}
+}
+
+// Review F8: "supportedVersions": null is not a DiscoverResult.
+func TestNullSupportedVersionsFallsBack(t *testing.T) {
+	f := legacyFake(t, func(id json.RawMessage) []string { return []string{result(id, `{"supportedVersions":null}`)} }, initOK)
+	c, err := open(t, f, testOpts)
+	if err != nil || c.Era() != mcp.EraLegacy {
+		t.Errorf("%v %v", c, err)
+	}
+}
+
+// Review F2: a flood of server requests costs bounded goroutines.
+func TestPeerRequestFloodIsBounded(t *testing.T) {
+	f := newFake(t, false, nil)
+	go func() { // answer the opening, then flood without reading stdin
+		sc := bufio.NewScanner(f.stdinR)
+		for sc.Scan() {
+			var m msg
+			_ = json.Unmarshal(sc.Bytes(), &m)
+			switch m.Method {
+			case "server/discover":
+				f.write(rpcError(m.ID, -32601, ""))
+			case "initialize":
+				f.write(result(m.ID, initOK))
+			case "notifications/initialized":
+				for i := 0; i < 20000; i++ {
+					f.write(`{"jsonrpc":"2.0","id":` + itoa(i) + `,"method":"ping"}`)
+				}
+				return // stop reading
+			}
+		}
+	}()
+	before := runtime.NumGoroutine()
+	o := testOpts
+	o.RefuseTimeout = 2 * time.Second
+	if _, err := open(t, f, o); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(300 * time.Millisecond)
+	if n := runtime.NumGoroutine() - before; n > 50 {
+		t.Errorf("%d goroutines after the flood", n)
+	}
+}
+
+// Design §4.6: a second call waiting for the lock returns at its deadline
+// with ErrNotSent and without calling abort.
+func TestLockWaitReturnsWithoutAbort(t *testing.T) {
+	r, w := io.Pipe() // nobody reads r: the first write sticks
+	var aborts atomic.Int32
+	c, _ := NewLineConn(strings.NewReader(""), w, func() { aborts.Add(1) }, LineOptions{})
+	first := make(chan error, 1)
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		first <- c.Send(ctx, []byte(`{"a":1}`))
+	}()
+	time.Sleep(50 * time.Millisecond) // the first write holds the lock
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	err := c.Send(ctx, []byte(`{"b":2}`))
+	if !errors.Is(err, ErrNotSent) || !errors.Is(err, context.DeadlineExceeded) || aborts.Load() != 0 {
+		t.Errorf("err %v aborts %d", err, aborts.Load())
+	}
+	r.CloseWithError(errors.New("killed")) // release the first write
+	if err := <-first; !errors.Is(err, ErrNotSent) {
+		t.Errorf("first: %v", err)
+	}
+}
+
+// Design §4.4: while the era is not yet known (during Open), a server's ping
+// is answered.
+func TestPingDuringOpenIsAnswered(t *testing.T) {
+	f := newFake(t, true, func(f *fake, m msg) []string {
+		switch m.Method {
+		case "server/discover":
+			return []string{`{"jsonrpc":"2.0","id":"early","method":"ping"}`, result(m.ID, discoverOK)}
+		}
+		return nil
+	})
+	if _, err := open(t, f, testOpts); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, func() bool {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		for _, m := range f.received {
+			if string(m.ID) == `"early"` && strings.Contains(m.Raw, `"result":{}`) {
+				return true
+			}
+		}
+		return false
+	})
 }

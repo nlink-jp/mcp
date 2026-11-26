@@ -79,9 +79,14 @@ type Client struct {
 	nextID       int64
 	pending      map[int64]chan answer
 
-	done  chan struct{}
-	cause error
+	done    chan struct{}
+	cause   error
+	answers chan []byte // answers to the server's requests (answerLoop)
 }
+
+// maxQueuedAnswers bounds the answers to server requests waiting to be
+// written.
+const maxQueuedAnswers = 16
 
 type answer struct {
 	result json.RawMessage
@@ -93,8 +98,10 @@ type answer struct {
 // kills the process.
 func Open(ctx context.Context, conn Conn, opts Options) (*Client, error) {
 	o := opts.withDefaults()
-	c := &Client{conn: conn, opts: o, log: o.Logger, pending: map[int64]chan answer{}, done: make(chan struct{})}
+	c := &Client{conn: conn, opts: o, log: o.Logger, pending: map[int64]chan answer{}, done: make(chan struct{}),
+		answers: make(chan []byte, maxQueuedAnswers)}
 	go c.readLoop()
+	go c.answerLoop()
 	if err := c.open(ctx); err != nil {
 		return nil, err
 	}
@@ -194,7 +201,7 @@ func readDiscover(res json.RawMessage) (discoverResult, bool) {
 		ResultType        *string         `json:"resultType"`
 		SupportedVersions json.RawMessage `json:"supportedVersions"`
 	}
-	if json.Unmarshal(res, &shape) != nil || shape.SupportedVersions == nil {
+	if json.Unmarshal(res, &shape) != nil || shape.SupportedVersions == nil || string(shape.SupportedVersions) == "null" {
 		return d, false
 	}
 	if shape.ResultType != nil && *shape.ResultType != "complete" {
@@ -344,6 +351,15 @@ func (c *Client) call(ctx context.Context, method string, params map[string]any,
 		}
 		return a.result, nil
 	case <-c.done:
+		// An answer that arrived before reading ended is still the answer.
+		select {
+		case a := <-ch:
+			if a.err != nil {
+				return nil, a.err
+			}
+			return a.result, nil
+		default:
+		}
 		forget()
 		return nil, c.closedErr()
 	case <-ctx.Done():
@@ -375,7 +391,7 @@ func (c *Client) closedErr() error {
 	if c.cause == nil {
 		return ErrClosed
 	}
-	return fmt.Errorf("%w: %v", ErrClosed, c.cause)
+	return fmt.Errorf("%w: %w", ErrClosed, c.cause)
 }
 
 // readLoop is the reader goroutine (design §4.4).
@@ -427,8 +443,9 @@ func (c *Client) readLoop() {
 
 // peerRequest answers a request from the server: in legacy (or while the era
 // is not known), ping gets {} and anything else -32601; in modern nothing is
-// written. The answer is written from its own goroutine, never from the read
-// loop, under RefuseTimeout.
+// written. Answers go to one writer goroutine through a small queue, never
+// from the read loop, each under RefuseTimeout; when the queue is full the
+// answer is dropped (design §4.4), so a flood of requests costs no memory.
 func (c *Client) peerRequest(method string, id json.RawMessage) {
 	c.mu.Lock()
 	modern := c.eraKnown && c.era == mcp.EraModern
@@ -444,11 +461,25 @@ func (c *Client) peerRequest(method string, id json.RawMessage) {
 		msg, _ = json.Marshal(map[string]any{"jsonrpc": "2.0", "id": id,
 			"error": &mcp.Error{Code: mcp.CodeMethodNotFound, Message: "method not supported"}})
 	}
-	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), c.opts.RefuseTimeout)
-		defer cancel()
-		_ = c.conn.Send(ctx, msg)
-	}()
+	select {
+	case c.answers <- msg:
+	default:
+		c.log.Debug("mcp: dropped the answer to a server request (queue full)", "method", clip(method))
+	}
+}
+
+// answerLoop writes the answers to the server's requests, one at a time.
+func (c *Client) answerLoop() {
+	for {
+		select {
+		case <-c.done:
+			return
+		case msg := <-c.answers:
+			ctx, cancel := context.WithTimeout(context.Background(), c.opts.RefuseTimeout)
+			_ = c.conn.Send(ctx, msg)
+			cancel()
+		}
+	}
 }
 
 // Era is the era found by Open.

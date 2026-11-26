@@ -89,14 +89,14 @@ func (c *lineConn) Send(ctx context.Context, msg []byte) error {
 		return fmt.Errorf("%w: the connection was aborted", ErrNotSent)
 	}
 	if err := ctx.Err(); err != nil {
-		return fmt.Errorf("%w: %v", ErrNotSent, err)
+		return fmt.Errorf("%w: %w", ErrNotSent, err)
 	}
 	select {
 	case c.lock <- struct{}{}:
 	case <-ctx.Done():
 		// This write never started; the holder of the lock reaches abort by
 		// its own deadline.
-		return fmt.Errorf("%w: waiting to write: %v", ErrNotSent, ctx.Err())
+		return fmt.Errorf("%w: waiting to write: %w", ErrNotSent, ctx.Err())
 	}
 	if c.isAborted() {
 		<-c.lock
@@ -114,8 +114,16 @@ func (c *lineConn) Send(ctx context.Context, msg []byte) error {
 		}
 		return nil
 	case <-ctx.Done():
+		select {
+		case err := <-done: // the write finished as the deadline came
+			if err != nil {
+				return fmt.Errorf("%w: %v", ErrNotSent, err)
+			}
+			return nil
+		default:
+		}
 		c.doAbort()
-		return fmt.Errorf("%w: the write did not finish in time (the server stopped reading its stdin): %v", ErrNotSent, ctx.Err())
+		return fmt.Errorf("%w: the write did not finish in time (the server stopped reading its stdin): %w", ErrNotSent, ctx.Err())
 	}
 }
 
