@@ -232,7 +232,7 @@ func (s *ToolServer) Serve(ctx context.Context, in io.Reader, out io.Writer) err
 1. A reader goroutine loops on `wire.Reader.Next`. On `ErrLineTooLong` it writes `-32600` "message exceeds N bytes" (id `null`) and continues.
 2. Each line goes through `Inspect` → `Frontend.Route`; a `reply` is written.
 3. For `mine = true`:
-   - `notifications/cancelled` → look up `params.requestId`. If it is queued, remove it (nothing is written); if it is running, cancel its context. An unknown id is dropped (spec Cancellation: MAY ignore).
+   - `notifications/cancelled` → look up `params.requestId`. If it is queued, remove it, freeing its place (nothing is written); if it is running, cancel its context. An unknown id is dropped (spec Cancellation: MAY ignore).
    - `tools/list` → `params.cursor` present → `-32602` "invalid cursor" (we never issue cursors). Otherwise the list in registration order, shaped as in §3.4, answered on the reader goroutine.
    - `tools/call` → `params.name` not a string → `-32602`; an unknown name → `-32602` "unknown tool: …" (spec Tools §Error Handling); `arguments` present and not an object → `-32602`. Otherwise queued. When the queue is full, the request gets `-32603` "server busy"; reading never stops, so `ping` and `notifications/cancelled` are still read (architecture §4 decision 1).
    - Anything else → `-32601` "method not found: …".
@@ -365,7 +365,7 @@ It loops on `conn.Recv()` and handles each message:
 
 - Unreadable JSON, or JSON that is not an object (arrays included) → dropped, and only the count is logged (batches are not read; RFP Out of Scope).
 - `method` and `id` (a request from the peer):
-  - In legacy, or while the era is not yet known (during `Open`) → `ping` is answered with `{}`, anything else with `-32601` "method not supported". Both are written from a separate goroutine under `RefuseTimeout`. Basis: legacy spec Ping (either side may send it; the receiver MUST respond promptly).
+  - In legacy, or while the era is not yet known (during `Open`) → `ping` is answered with `{}`, anything else with `-32601` "method not supported". One writer goroutine writes them from a queue of at most 16, one at a time under `RefuseTimeout`; when the queue is full the answer is dropped, so a peer flooding requests costs no more resources (pre-release pass F2). Basis: legacy spec Ping (either side may send it; the receiver MUST respond promptly).
   - In modern → nothing is written; it is dropped and logged. Basis: spec stdio (the client MUST NOT write responses; the server MUST NOT write requests).
 - `method` only (a notification) → dropped.
 - `id` only (a response) → if it is an int64 id we issued, handed to the waiting call; otherwise dropped.
@@ -418,7 +418,7 @@ func EncodeValue(s string) string
 
 - `ParamValue`:
   - A string → as is.
-  - A number → if its value is an integer within −(2^53−1) to 2^53−1, its decimal string, however the JSON spelled it (`42.0` is `42`, `1e3` is `1000`; servers compare numerically, spec §Server Validation Note). A fraction or out of range → error.
+  - A number → if its value is an integer within −(2^53−1) to 2^53−1, its decimal string, however the JSON spelled it (`42.0` is `42`, `1e3` is `1000`; servers compare numerically, spec §Server Validation Note). A fraction or out of range → error. The value is read exactly from its text (`1.0000000000000000001` is not an integer). A literal longer than 64 bytes, or with an exponent beyond ±400, is an error without being read (no value in the safe range needs one).
   - `true` / `false` → as is.
   - `null` → `present = false`.
   - An object or array → error.
@@ -484,7 +484,7 @@ func Classify(id json.RawMessage, status int, contentType string, body []byte) O
 | 202, or 2xx with an empty body | Accepted |
 | 2xx with `text/event-stream` | Stream (the relay reads the SSE stream and passes each event's body through `Tracker.Incoming`) |
 | 2xx with `application/json` | Deliver (the body) |
-| 2xx with any other type | Synthesized: `-32603` "upstream answered HTTP <status> with <type>" |
+| 2xx with any other type | Synthesized: `-32603` "upstream answered HTTP <status> with <type>" (Drop for a notification, which has no `id`) |
 | non-2xx whose body is a JSON-RPC error response (`jsonrpc: "2.0"`, integer `error.code`) | Deliver (the body, with the id fixed as below). `Modern = IsModernErrorCode(code)`, or `true` when the status is 404 and the code is `-32601` |
 | non-2xx with any other body (empty, HTML, broken JSON) | Synthesized: `-32603` "upstream answered HTTP <status>: <the first 200 bytes of the body, control characters removed>" |
 | non-2xx with no `id` (a notification POST) | Drop |

@@ -141,3 +141,25 @@ Recorded as out of scope (architecture §3): a deadline on the server's stdout w
 No second pass (ADR-029 §4: one design pass; checking the fixes is left to the operator's approval).
 
 **2026-11-27: the operator approved the design**, decision 13 (opening bodies built by `client`) and decision 14 (the `AddTool` checks) included. Phase 1 ends here. Creating the repository, Phase 2's precondition, waits for the operator's decision.
+
+## Record of the pre-release pass
+
+**2026-11-27, pass 1 (the implementation against the detailed design).** An independent reviewer, with fixed questions, found 2 high, 5 medium and 3 low findings, test gaps and design gaps. No API newer than Go 1.23 is used (checked with `go vet`'s `stdversion` analyzer). The author triaged them:
+
+| # | Severity | Finding | Handling |
+|---|---|---|---|
+| F1 | high | The probe command hangs on a server that keeps talking, and prints no report | Fixed: `probe.Run`'s reader keeps draining after it returns |
+| F2 | high | One goroutine per server request; a flood grows resources without bound | Fixed: one writer and a queue of 16, dropping when full (design §4.4 amended) |
+| F3 | medium | An answer that arrived is reported as `ErrClosed` when it races the peer's exit | Fixed |
+| F4 | medium | `ErrClosed` does not wrap its cause | Fixed (`%w: %w`) |
+| F5 | medium | A cancelled queued request keeps its place in the queue | Fixed: the queue lets an entry be removed |
+| F6 | medium | Peer values enter httpwire error messages uncut | Fixed: cut at 128 bytes, control characters replaced |
+| F7 | medium | The probe client does not record a non-array `supportedVersions` as a violation | Fixed |
+| F8 | low | `"supportedVersions": null` does not fall back | Fixed |
+| F9 | low | A fraction that rounds to an integer is accepted | Fixed: read exactly from the text; over-long literals are not read (design §5.2 amended) |
+| F10 | low | A write that finished as the deadline came can be reported as `ErrNotSent` | Fixed |
+| Tests | — | queued removal, the lock wait, `ping` during `Open`, a non-array version list, a chatty server, httpwire message bounds | Tests added |
+
+Recorded as design gaps (not changed): two in-flight requests with one id (a client must not reuse ids; spec Messages); a server writing to a client that stopped reading stdout (architecture §3, out of scope); `mcpprobe client` kills only after `Run` returns. Small ones fixed: the probe kinds' `String` no longer panics out of range; an expired write's error also wraps `context.DeadlineExceeded`; another 2xx content type for a notification without `id` is Drop (design §5.5 amended).
+
+One pass over the fix diff follows (ADR-029 §4).

@@ -232,7 +232,7 @@ func (s *ToolServer) Serve(ctx context.Context, in io.Reader, out io.Writer) err
 1. 読み取りのゴルーチンが `wire.Reader.Next` を回す。`ErrLineTooLong` なら、`-32600`「message exceeds N bytes」（id は `null`）を書いて続ける。
 2. 各行を `Inspect` → `Frontend.Route` に通す。`reply` があれば書く。
 3. `mine = true` のもの:
-   - `notifications/cancelled` → `params.requestId` で探す。列の中なら外し（何も書かない）、実行中ならその context を取り消す。知らない id なら捨てる（仕様 Cancellation: MAY ignore）。
+   - `notifications/cancelled` → `params.requestId` で探す。列の中なら外し、その場所を空ける（何も書かない）、実行中ならその context を取り消す。知らない id なら捨てる（仕様 Cancellation: MAY ignore）。
    - `tools/list` → `params.cursor` があれば `-32602`「invalid cursor」（カーソルを出していないので）。無ければ登録順の一覧を §3.4 の形で返す。読み取りのゴルーチンで答える。
    - `tools/call` → `params.name` が文字列でなければ `-32602`。知らない名前なら `-32602`「unknown tool: …」（仕様 Tools §Error Handling）。`arguments` があってオブジェクトでなければ `-32602`。通れば列に積む。列が一杯なら、その要求に `-32603`「server busy」を返す。読み取りは止めないので、`ping` と `notifications/cancelled` は読み続けられる（アーキテクチャ §4 判断 1）。
    - それ以外 → `-32601`「method not found: …」。
@@ -365,7 +365,7 @@ func (c *Client) Close() error
 
 - 読めない JSON、オブジェクトでない JSON（配列を含む） → 捨てる。件数だけログに出す（バッチは読まない。RFP Out of Scope）。
 - `method` と `id` がある（相手からの要求）:
-  - 時代が旧方式、またはまだ決まっていない（`Open` の途中）とき → `ping` には `{}` で、それ以外には `-32601`「method not supported」で答える。どちらも別のゴルーチンから、`RefuseTimeout` の期限付きで書く。根拠: 旧仕様 Ping（どちらの側も送れる。受け手は MUST respond promptly）。
+  - 時代が旧方式、またはまだ決まっていない（`Open` の途中）とき → `ping` には `{}` で、それ以外には `-32601`「method not supported」で答える。どちらも 1 本の書き手のゴルーチンが、16 件までの列から、1 件ずつ `RefuseTimeout` の期限付きで書く。列が一杯なら、その応答は捨てる（相手が要求を大量に送っても、使う資源は増えない。リリース前の検証 F2）。根拠: 旧仕様 Ping（どちらの側も送れる。受け手は MUST respond promptly）。
   - 新方式のとき → 書かずに捨て、ログに残す。根拠: 仕様 stdio（クライアントは応答を書いてはならない。サーバーは要求を書いてはならない）。
 - `method` だけ（通知） → 捨てる。
 - `id` だけ（応答） → 自分が出した int64 の id なら、待っている呼び出しに渡す。それ以外は捨てる。
@@ -418,7 +418,7 @@ func EncodeValue(s string) string
 
 - `ParamValue`:
   - 文字列 → そのまま。
-  - 数 → 値が整数で、−(2^53−1)〜2^53−1 の内なら、10 進の文字列にする。JSON の書き方は問わない（`42.0` は `42`、`1e3` は `1000`。サーバーは数として比べる。仕様 §Server Validation の Note）。端数がある・範囲外ならエラー。
+  - 数 → 値が整数で、−(2^53−1)〜2^53−1 の内なら、10 進の文字列にする。JSON の書き方は問わない（`42.0` は `42`、`1e3` は `1000`。サーバーは数として比べる。仕様 §Server Validation の Note）。端数がある・範囲外ならエラー。値は書かれた文字のまま正確に読む（`1.0000000000000000001` は整数でない）。64 バイトを超える書き方と、指数の絶対値が 400 を超える書き方は、読まずにエラーとする（安全な整数の範囲の値に、そんな書き方は要らない）。
   - `true`・`false` → そのまま。
   - `null` → `present = false`。
   - オブジェクト・配列 → エラー。
@@ -484,7 +484,7 @@ func Classify(id json.RawMessage, status int, contentType string, body []byte) O
 | 202、または 2xx で本文が空 | Accepted |
 | 2xx で `text/event-stream` | Stream（SSE は中継が読み、各イベントの本文を `Tracker.Incoming` に通す） |
 | 2xx で `application/json` | Deliver（本文） |
-| 2xx でそれ以外の種類 | Synthesized: `-32603`「upstream answered HTTP <status> with <type>」 |
+| 2xx でそれ以外の種類 | Synthesized: `-32603`「upstream answered HTTP <status> with <type>」（`id` が無い通知なら Drop） |
 | 2xx 以外で、本文が JSON-RPC のエラー応答（`jsonrpc: "2.0"`、`error.code` が整数） | Deliver（本文。id は下の規則で直す）。`Modern = IsModernErrorCode(code)`、または状態が 404 でコードが `-32601` なら `Modern = true` |
 | 2xx 以外で、それ以外の本文（空・HTML・壊れた JSON） | Synthesized: `-32603`「upstream answered HTTP <status>: <本文の先頭 200 バイト、制御文字を除いたもの>」 |
 | `id` が無い（通知の POST）で 2xx 以外 | Drop |
