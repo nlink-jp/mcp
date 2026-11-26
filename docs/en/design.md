@@ -270,7 +270,8 @@ type Conn interface {
 }
 var ErrNotSent = errors.New("mcp: request not sent")
 type LineOptions struct{ MaxLine int } // default 16 MiB
-func NewLineConn(r io.Reader, w io.WriteCloser, abort func(), opts LineOptions) Conn
+func NewLineConn(r io.Reader, w io.WriteCloser, abort func(), opts LineOptions) (Conn, error)
+var ErrLineTooLong = wire.ErrLineTooLong // returned by Recv; an alias for consumers that import client only
 ```
 
 - `Send` writes on a goroutine and races it against `ctx.Done()` (knowledge "a synchronous write to a child's stdin is unbounded").
@@ -278,7 +279,7 @@ func NewLineConn(r io.Reader, w io.WriteCloser, abort func(), opts LineOptions) 
   - `abort` is called at most once in the life of the `Conn`. After it, the `Conn` is ended: every later `Send` returns `ErrNotSent` without writing, and `Recv` ends with the EOF of the peer's exit.
   - A write error (EPIPE and the like) is also returned wrapped in `ErrNotSent`: a write cut short has no newline, so the peer never processes it.
 - Writes are serialized by one lock, and the wait for the lock is bounded by the same `ctx`. If the deadline comes while waiting for the lock (this write has not started), `ErrNotSent` is returned without calling `abort`; the write holding the lock reaches `abort` by its own deadline.
-- A nil `abort` is an error at construction: a `Conn` that cannot keep its deadlines is never made.
+- A nil `abort` (or a nil stream) makes `NewLineConn` return an error: a `Conn` that cannot keep its deadlines is never made.
 - `Close` calls `w.Close()` (the peer ends on EOF).
 
 ### 4.2 `Open` — the opening

@@ -270,7 +270,8 @@ type Conn interface {
 }
 var ErrNotSent = errors.New("mcp: request not sent")
 type LineOptions struct{ MaxLine int } // 既定 16 MiB
-func NewLineConn(r io.Reader, w io.WriteCloser, abort func(), opts LineOptions) Conn
+func NewLineConn(r io.Reader, w io.WriteCloser, abort func(), opts LineOptions) (Conn, error)
+var ErrLineTooLong = wire.ErrLineTooLong // Recv が返す。client だけを取り込む利用側のための別名
 ```
 
 - `Send` は、書き込みをゴルーチンで行い、`ctx.Done()` と競わせる（knowledge「同期書き込みは無界」）。
@@ -278,7 +279,7 @@ func NewLineConn(r io.Reader, w io.WriteCloser, abort func(), opts LineOptions) 
   - `abort` を呼ぶのは、その `Conn` の生涯で 1 回だけである。`abort` の後、`Conn` は終わった状態になる。以後の `Send` は書かずに `ErrNotSent` を返す。`Recv` は相手の終了による EOF で終わる。
   - 書き込みのエラー（EPIPE など）も `ErrNotSent` を包んで返す。行の途中で切れた書き込みには改行が無いので、相手は処理しない。
 - 書き込みは 1 本のロックで直列にする。ロック待ちも同じ `ctx` で区切る。ロック待ちの間に期限が来たら（自分の書き込みはまだ始まっていない）、`abort` は呼ばずに `ErrNotSent` を返す。ロックを持っている書き込みは、自分の期限で `abort` に至る。
-- `abort` が nil なら、`New` の時点でエラーにする（期限を守れない `Conn` を作らせない）。
+- `abort` が nil なら（ストリームが nil でも）、`NewLineConn` がエラーを返す（期限を守れない `Conn` を作らせない）。
 - `Close` は `w.Close()` を呼ぶ（相手は EOF で終わる）。
 
 ### 4.2 `Open` — 開き方
