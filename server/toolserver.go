@@ -433,7 +433,9 @@ func (sv *serve) cancelRequest(in Incoming) {
 		delete(sv.jobs, key)
 		for i, w := range sv.waiting { // a queued request is removed, freeing its place
 			if w == j {
-				sv.waiting = append(sv.waiting[:i], sv.waiting[i+1:]...)
+				copy(sv.waiting[i:], sv.waiting[i+1:])
+				sv.waiting[len(sv.waiting)-1] = nil // keep no finished job alive
+				sv.waiting = sv.waiting[:len(sv.waiting)-1]
 				break
 			}
 		}
@@ -455,6 +457,7 @@ func (sv *serve) work() {
 			return
 		}
 		j := sv.waiting[0]
+		sv.waiting[0] = nil // keep no finished job alive in the backing array
 		sv.waiting = sv.waiting[1:]
 		sv.mu.Unlock()
 		reply := sv.run(j)
