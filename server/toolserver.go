@@ -180,10 +180,11 @@ type serve struct {
 	w      *wire.Writer
 	ctx    context.Context
 	cancel context.CancelFunc
-	queue  chan *job
 
 	mu       sync.Mutex
-	jobs     map[string]*job
+	cond     *sync.Cond      // on mu: a job was queued, or the server is stopping
+	waiting  []*job          // queued, not yet started; at most QueueDepth
+	jobs     map[string]*job // queued or running, by id
 	stopping bool
 	writeErr error
 }
@@ -203,8 +204,8 @@ func (s *ToolServer) Serve(ctx context.Context, in io.Reader, out io.Writer) err
 
 	sctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	sv := &serve{s: s, w: wire.NewWriter(out), ctx: sctx, cancel: cancel,
-		queue: make(chan *job, s.opts.QueueDepth), jobs: map[string]*job{}}
+	sv := &serve{s: s, w: wire.NewWriter(out), ctx: sctx, cancel: cancel, jobs: map[string]*job{}}
+	sv.cond = sync.NewCond(&sv.mu)
 
 	var workers sync.WaitGroup
 	for i := 0; i < s.opts.Workers; i++ {
@@ -259,9 +260,13 @@ loop:
 	// up to ShutdownGrace for them.
 	sv.mu.Lock()
 	sv.stopping = true
+	for _, j := range sv.waiting {
+		j.cancel()
+	}
+	sv.waiting = nil
+	sv.cond.Broadcast()
 	sv.mu.Unlock()
 	cancel()
-	close(sv.queue)
 	done := make(chan struct{})
 	go func() {
 		workers.Wait()
@@ -398,17 +403,16 @@ func (sv *serve) enqueue(in Incoming) {
 	j := &job{key: string(in.ID), in: in, handler: h, ctx: ctx, cancel: cancel,
 		req: &Request{Name: name, Arguments: args, Meta: in.Meta, Era: era, Version: in.Version}}
 	sv.mu.Lock()
-	sv.jobs[j.key] = j
-	sv.mu.Unlock()
-	select {
-	case sv.queue <- j:
-	default:
-		sv.mu.Lock()
-		delete(sv.jobs, j.key)
+	if len(sv.waiting) >= s.opts.QueueDepth {
 		sv.mu.Unlock()
 		cancel()
 		sv.write(ErrorReply(in.ID, problem(mcp.CodeInternalError, "server busy")))
+		return
 	}
+	sv.jobs[j.key] = j
+	sv.waiting = append(sv.waiting, j)
+	sv.cond.Signal()
+	sv.mu.Unlock()
 }
 
 func (sv *serve) cancelRequest(in Incoming) {
@@ -427,6 +431,12 @@ func (sv *serve) cancelRequest(in Incoming) {
 	if ok {
 		j.cancelled = true
 		delete(sv.jobs, key)
+		for i, w := range sv.waiting { // a queued request is removed, freeing its place
+			if w == j {
+				sv.waiting = append(sv.waiting[:i], sv.waiting[i+1:]...)
+				break
+			}
+		}
 	}
 	sv.mu.Unlock()
 	if ok {
@@ -435,14 +445,18 @@ func (sv *serve) cancelRequest(in Incoming) {
 }
 
 func (sv *serve) work() {
-	for j := range sv.queue {
+	for {
 		sv.mu.Lock()
-		skip := j.cancelled || sv.stopping
-		sv.mu.Unlock()
-		if skip {
-			j.cancel()
-			continue
+		for len(sv.waiting) == 0 && !sv.stopping {
+			sv.cond.Wait()
 		}
+		if sv.stopping {
+			sv.mu.Unlock()
+			return
+		}
+		j := sv.waiting[0]
+		sv.waiting = sv.waiting[1:]
+		sv.mu.Unlock()
 		reply := sv.run(j)
 		sv.mu.Lock()
 		cancelled := j.cancelled

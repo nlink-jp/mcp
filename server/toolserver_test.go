@@ -477,3 +477,36 @@ func TestServeReturnsTheWriteError(t *testing.T) {
 		t.Error("Serve ran twice")
 	}
 }
+
+// Review F5 / design §3.5: a cancelled queued request is removed and frees
+// its place in the queue.
+func TestCancelledQueuedRequestFreesItsPlace(t *testing.T) {
+	s := newServer(t, Options{Workers: 1, QueueDepth: 1})
+	block := make(chan struct{})
+	started := make(chan struct{}, 4)
+	_ = s.AddTool(Tool{Name: "block", InputSchema: objSchema}, func(ctx context.Context, r *Request) (*Result, error) {
+		started <- struct{}{}
+		<-block
+		return &Result{}, nil
+	})
+	h := start(t, s)
+	h.send(initializeLine(`"2025-11-25"`))
+	h.next()
+	h.send(legacyCall("1", "block", `{}`)) // running
+	<-started
+	h.send(legacyCall("2", "block", `{}`)) // queued
+	h.send(`{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":2}}`)
+	h.send(legacyCall("3", "block", `{}`)) // takes the freed place
+	h.send(`{"jsonrpc":"2.0","id":"p","method":"ping"}`)
+	if a := h.next(); string(a.ID) != `"p"` {
+		t.Fatalf("got %+v before the ping (want no busy answer)", a)
+	}
+	close(block)
+	got := map[string]bool{}
+	for i := 0; i < 2; i++ {
+		got[string(h.next().ID)] = true
+	}
+	if !got["1"] || !got["3"] || got["2"] {
+		t.Errorf("answered %v", got)
+	}
+}
