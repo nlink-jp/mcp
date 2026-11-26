@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/nlink-jp/mcp"
+	"github.com/nlink-jp/mcp/httpwire"
 	"github.com/nlink-jp/mcp/wire"
 )
 
@@ -126,6 +127,11 @@ func (s *ToolServer) AddTool(t Tool, h Handler) error {
 	}
 	if !isObject(t.InputSchema) || json.Unmarshal(t.InputSchema, &schema) != nil || string(schema.Type) != `"object"` {
 		return fmt.Errorf("server: tool %q: inputSchema must be a JSON object with \"type\": \"object\"", t.Name)
+	}
+	if _, err := httpwire.ValidateMarks(t.InputSchema); err != nil {
+		// An HTTP client would drop this tool (spec streamable-http §Schema
+		// Extension); none of our servers ships one.
+		return fmt.Errorf("server: tool %q: %w", t.Name, err)
 	}
 	if t.OutputSchema != nil && (!isObject(t.OutputSchema) || !json.Valid(t.OutputSchema)) {
 		return fmt.Errorf("server: tool %q: outputSchema must be a JSON object", t.Name)

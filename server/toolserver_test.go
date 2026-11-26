@@ -140,6 +140,10 @@ func TestAddTool(t *testing.T) {
 	bad("output schema not an object", s.AddTool(Tool{Name: "x4", InputSchema: objSchema, OutputSchema: json.RawMessage(`1`)}, echoHandler))
 	bad("annotations not an object", s.AddTool(Tool{Name: "x5", InputSchema: objSchema, Annotations: json.RawMessage(`"x"`)}, echoHandler))
 	bad("nil handler", s.AddTool(Tool{Name: "x6", InputSchema: objSchema}, nil))
+	// x-mcp-header marks (spec streamable-http §Schema Extension).
+	ok(s.AddTool(Tool{Name: "marked", InputSchema: json.RawMessage(`{"type":"object","properties":{"region":{"type":"string","x-mcp-header":"Region"}}}`)}, echoHandler))
+	bad("invalid mark", s.AddTool(Tool{Name: "x7", InputSchema: json.RawMessage(`{"type":"object","properties":{"n":{"type":"number","x-mcp-header":"N"}}}`)}, echoHandler))
+	bad("mark under items", s.AddTool(Tool{Name: "x8", InputSchema: json.RawMessage(`{"type":"object","properties":{"a":{"type":"array","items":{"type":"string","x-mcp-header":"N"}}}}`)}, echoHandler))
 
 	h := start(t, s)
 	h.send(`{"jsonrpc":"2.0","id":1,"method":"ping"}`)

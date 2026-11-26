@@ -17,6 +17,8 @@ test:
 fuzz:
 	go test -run '^$$' -fuzz '^FuzzReader$$' -fuzztime $(FUZZTIME) ./wire
 	go test -run '^$$' -fuzz '^FuzzInspect$$' -fuzztime $(FUZZTIME) ./server
+	go test -run '^$$' -fuzz '^FuzzEncodeValue$$' -fuzztime $(FUZZTIME) ./httpwire
+	go test -run '^$$' -fuzz '^FuzzValidateMarks$$' -fuzztime $(FUZZTIME) ./httpwire
 
 vet:
 	go vet ./...
