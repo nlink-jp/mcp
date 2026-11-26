@@ -27,7 +27,7 @@ const (
 func ModernVersions() []string // {"2026-07-28"}。新しい順。呼ぶたびに新しいスライスを返す
 func LegacyVersions() []string // {"2025-11-25", "2025-06-18", "2024-11-05"}。同上
 
-type Era int // EraLegacy, EraModern
+type Era int // EraLegacy, EraModern。String() は "legacy" / "modern"（ログとエラーの文言用）
 
 const (
     MetaProtocolVersion    = "io.modelcontextprotocol/protocolVersion"

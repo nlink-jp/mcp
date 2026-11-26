@@ -27,7 +27,7 @@ const (
 func ModernVersions() []string // {"2026-07-28"}, newest first; a new slice on every call
 func LegacyVersions() []string // {"2025-11-25", "2025-06-18", "2024-11-05"}; likewise
 
-type Era int // EraLegacy, EraModern
+type Era int // EraLegacy, EraModern; String() is "legacy" / "modern" (for logs and error messages)
 
 const (
     MetaProtocolVersion    = "io.modelcontextprotocol/protocolVersion"
