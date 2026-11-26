@@ -12,7 +12,7 @@ design are in [`docs/en/`](docs/en/) ([RFP](docs/en/mcp-rfp.md),
 [architecture](docs/en/architecture.md), [detailed design](docs/en/design.md),
 [development plan](docs/en/development-plan.md)).
 
-> **Status: in development (Phase 2 done, Phase 3 next; unreleased).** The API below is the
+> **Status: in development (Phases 2 and 3 done; unreleased).** The API below is the
 > design's and may still change before v0.1.0.
 
 ## Packages
@@ -23,8 +23,25 @@ design are in [`docs/en/`](docs/en/) ([RFP](docs/en/mcp-rfp.md),
 | `github.com/nlink-jp/mcp/wire` | One-message-per-line framing with a line-length cap |
 | `github.com/nlink-jp/mcp/server` | A dual-era stdio tool server, and the lower layer relays use |
 | `github.com/nlink-jp/mcp/client` | A dual-era stdio client: probe, fallback, deadlines, calls |
-| `github.com/nlink-jp/mcp/httpwire` | (Phase 3) Streamable HTTP headers, `x-mcp-header`, answer classification |
-| `github.com/nlink-jp/mcp/probe` | (Phase 3) Probe servers and clients for verification |
+| `github.com/nlink-jp/mcp/httpwire` | Streamable HTTP headers, `x-mcp-header`, the upstream Tracker, answer classification |
+| `github.com/nlink-jp/mcp/probe` | Probe servers and clients for verification, written from the specification text |
+| `github.com/nlink-jp/mcp/cmd/mcpprobe` | The probes as a command, for measuring real peers |
+
+## Probing a server or a client
+
+```bash
+# Is this server dual-era? Run a probe client of each kind against it.
+go run github.com/nlink-jp/mcp/cmd/mcpprobe@latest client -era dual   -expect modern -- my-mcp-server --flag
+go run github.com/nlink-jp/mcp/cmd/mcpprobe@latest client -era legacy -expect legacy -- my-mcp-server --flag
+
+# Which era does a client speak? Register a probe server in its MCP config:
+#   command: go   args: run github.com/nlink-jp/mcp/cmd/mcpprobe@latest server -era legacy -log /path/to/record.jsonl
+```
+
+`client` prints a JSON report (outcome, steps, violations of MUSTs, warnings
+for SHOULDs) and exits 1 when the outcome differs from `-expect` or a MUST
+is broken. `server` records every line it receives and writes, to `-log` or
+else stderr.
 
 ## Versions
 

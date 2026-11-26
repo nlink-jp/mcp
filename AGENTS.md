@@ -10,10 +10,9 @@ modern (per-request `_meta`, 2026-07-28). Module path: `github.com/nlink-jp/mcp`
 Decided by organization ADR-030; the approved design is `docs/{ja,en}/`
 (RFP, architecture, design, development-plan — Japanese is the source).
 
-Status: Phase 2 (Core) done — `mcp`, `wire`, `server`, `client`, with an
-in-module round trip in both eras. Unreleased, in `_wip/`. Phase 3 adds
-`httpwire` (and the x-mcp-header check in `AddTool`), `probe` and
-`cmd/mcpprobe`. Each consumer migrates in its own
+Status: Phases 2 and 3 done — `mcp`, `wire`, `server`, `client`,
+`httpwire`, `probe`, `cmd/mcpprobe`. Unreleased, in `_wip/`. Phase 4 is the
+reference document, the pre-release pass and v0.1.0. Each consumer migrates in its own
 work after v0.1.0 (ADR-025); nothing here changes another repository.
 
 ## Build & Test
@@ -21,7 +20,7 @@ work after v0.1.0 (ADR-025); nothing here changes another repository.
 ```bash
 make test    # go test -race ./... then a short run of each fuzz target
 make vet     # go vet ./...
-make build   # compiles every package
+make build   # compiles every package; dist/mcpprobe
 go test -run '^$' -fuzz FuzzInspect -fuzztime 60s ./server   # a longer fuzz run
 ```
 
@@ -42,6 +41,16 @@ mcp/
 │   ├── conn.go            # Conn, LineConn (deadline before the write, abort once)
 │   ├── client.go          # Open (probe, -32022 retry, fallback), call, reader loop
 │   └── calls.go           # ListTools, CallTool, _meta per era, resultType
+├── httpwire/
+│   ├── encode.go          # EncodeValue (Base64 sentinel), ParamValue
+│   ├── marks.go           # ValidateMarks: walk schema keywords, check each x-mcp-header
+│   ├── headers.go         # RequestHeaders: standard headers, Mcp-Param-*
+│   ├── tracker.go         # Tracker: pending ids, legacy version, marks, tools/list filter
+│   └── classify.go        # Classify: deliver / accepted / stream / synthesized / drop
+├── probe/                 # probe servers and clients; imports nothing of the module
+├── cmd/mcpprobe/          # the probes as a command (go run; dist/ via make build)
+├── http_test.go           # Tracker + Classify + client.Open over an HTTP-shaped Conn
+├── probe_matrix_test.go   # ToolServer vs probe clients, Client vs probe servers
 └── docs/{en,ja}/          # RFP, architecture, design, development plan
 ```
 
@@ -57,3 +66,7 @@ mcp/
   `ping` too**, and writes nothing to a modern peer's request.
 - **Fallback is not keyed to one code**: only `-32020`, `-32021`, `-32022`
   mark a server as modern.
+- **The probes import nothing of the module** (`TestProbesImportNothingOfTheModule`):
+  write them from the specification text, version strings included.
+- **The Tracker returns a body unchanged** unless it removed a tool; legacy
+  `tools/list` results are never touched.

@@ -10,7 +10,7 @@ Go モジュールです。これを使う実装は、すべて **両時代対�
 （[RFP](docs/ja/mcp-rfp.ja.md)、[アーキテクチャ](docs/ja/architecture.ja.md)、
 [詳細設計](docs/ja/design.ja.md)、[開発計画](docs/ja/development-plan.ja.md)）。
 
-> **状態: 開発中（Phase 2 完了、次は Phase 3。未リリース）。** 以下の API は設計のものです。v0.1.0 までに変わることがあります。
+> **状態: 開発中（Phase 2・3 完了。未リリース）。** 以下の API は設計のものです。v0.1.0 までに変わることがあります。
 
 ## パッケージ
 
@@ -20,8 +20,24 @@ Go モジュールです。これを使う実装は、すべて **両時代対�
 | `github.com/nlink-jp/mcp/wire` | 1 行 1 メッセージの枠付け（行の長さの上限つき） |
 | `github.com/nlink-jp/mcp/server` | 両時代対応の stdio のツールサーバーと、中継が使う下位層 |
 | `github.com/nlink-jp/mcp/client` | 両時代対応の stdio のクライアント（探り・戻り・期限・呼び出し） |
-| `github.com/nlink-jp/mcp/httpwire` | （Phase 3）Streamable HTTP のヘッダ、`x-mcp-header`、応答の判定 |
-| `github.com/nlink-jp/mcp/probe` | （Phase 3）検証用の探りのサーバーとクライアント |
+| `github.com/nlink-jp/mcp/httpwire` | Streamable HTTP のヘッダ、`x-mcp-header`、上流側の Tracker、応答の判定 |
+| `github.com/nlink-jp/mcp/probe` | 検証用の探りのサーバーとクライアント（仕様の文から書いたもの） |
+| `github.com/nlink-jp/mcp/cmd/mcpprobe` | 探り役をコマンドとして。実機の測定に使う |
+
+## サーバーやクライアントを探る
+
+```bash
+# このサーバーは両時代対応か。種類ごとの探りのクライアントを当てる。
+go run github.com/nlink-jp/mcp/cmd/mcpprobe@latest client -era dual   -expect modern -- my-mcp-server --flag
+go run github.com/nlink-jp/mcp/cmd/mcpprobe@latest client -era legacy -expect legacy -- my-mcp-server --flag
+
+# このクライアントはどの時代を話すか。MCP の設定に探りのサーバーを登録する:
+#   command: go   args: run github.com/nlink-jp/mcp/cmd/mcpprobe@latest server -era legacy -log /path/to/record.jsonl
+```
+
+`client` は JSON の報告（結果、手順、MUST に反したもの、SHOULD に反したもの）を出し、結果が
+`-expect` と違うか MUST に反したものがあれば終了コード 1 で終わります。`server` は受けた行と書いた行を
+すべて、`-log` のファイル（無ければ stderr）に記録します。
 
 ## 版
 

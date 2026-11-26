@@ -24,3 +24,15 @@ to [Semantic Versioning](https://semver.org/).
   (probe, one retry on `-32022`, fallback on anything else or silence),
   `ListTools`, `CallTool`; a legacy server's `ping` is answered, nothing is
   written to a modern server's request.
+- `httpwire`: `EncodeValue` and `ParamValue` (the Base64 sentinel rule),
+  `ValidateMarks` (x-mcp-header marks, 2020-12 and draft-07 keywords),
+  `RequestHeaders`, the `Tracker` (negotiated version, tool marks, tools with
+  invalid marks removed from a modern `tools/list`), `Classify` (a JSON-RPC
+  error body delivered with its id fixed; anything else a `-32603` that lets
+  a dual-era client fall back).
+- `server.AddTool` refuses a tool whose x-mcp-header marks are invalid.
+- `probe`: three probe servers and three probe clients written from the
+  specification text, importing nothing of the module, and `Expect`, the
+  compatibility matrix.
+- `cmd/mcpprobe`: the probes as a command (`go run`), for verifying servers
+  and clients and measuring real peers.
