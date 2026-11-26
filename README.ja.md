@@ -10,7 +10,7 @@ Go モジュールです。これを使う実装は、すべて **両時代対�
 （[RFP](docs/ja/mcp-rfp.ja.md)、[アーキテクチャ](docs/ja/architecture.ja.md)、
 [詳細設計](docs/ja/design.ja.md)、[開発計画](docs/ja/development-plan.ja.md)）。
 
-> **状態: 開発中（Phase 2、未リリース）。** 以下の API は設計のものです。v0.1.0 までに変わることがあります。
+> **状態: 開発中（Phase 2 完了、次は Phase 3。未リリース）。** 以下の API は設計のものです。v0.1.0 までに変わることがあります。
 
 ## パッケージ
 

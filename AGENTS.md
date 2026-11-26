@@ -10,8 +10,10 @@ modern (per-request `_meta`, 2026-07-28). Module path: `github.com/nlink-jp/mcp`
 Decided by organization ADR-030; the approved design is `docs/{ja,en}/`
 (RFP, architecture, design, development-plan — Japanese is the source).
 
-Status: Phase 2 (Core) in progress, unreleased, in `_wip/`. Phase 3 adds
-`httpwire`, `probe` and `cmd/mcpprobe`. Each consumer migrates in its own
+Status: Phase 2 (Core) done — `mcp`, `wire`, `server`, `client`, with an
+in-module round trip in both eras. Unreleased, in `_wip/`. Phase 3 adds
+`httpwire` (and the x-mcp-header check in `AddTool`), `probe` and
+`cmd/mcpprobe`. Each consumer migrates in its own
 work after v0.1.0 (ADR-025); nothing here changes another repository.
 
 ## Build & Test
@@ -27,11 +29,19 @@ go test -run '^$' -fuzz FuzzInspect -fuzztime 60s ./server   # a longer fuzz run
 
 ```
 mcp/
-├── mcp.go / errors.go     # versions, Era, _meta keys, Implementation, Error and codes
+├── doc.go, mcp.go         # versions, Era, _meta keys, Implementation
+├── errors.go              # Error, the JSON-RPC and MCP codes, IsModernErrorCode
 ├── module_test.go         # TestTheModuleRequiresNothing
+├── integration_test.go    # ToolServer ⇄ Client over io.Pipe, modern and legacy
 ├── wire/                  # capped line Reader, one-Write-per-line Writer
-├── server/                # Inspect, Frontend (era table), ShapeResult, ToolServer
-├── client/                # Conn, LineConn (deadline before write, abort), Open, calls
+├── server/
+│   ├── inspect.go         # Inspect (design §3.2 table), ErrorReply, clip
+│   ├── frontend.go        # Info, Frontend.Route (era table §3.3), ShapeResult (§3.4)
+│   └── toolserver.go      # ToolServer: AddTool, Serve, queue/workers, cancellation, shutdown
+├── client/
+│   ├── conn.go            # Conn, LineConn (deadline before the write, abort once)
+│   ├── client.go          # Open (probe, -32022 retry, fallback), call, reader loop
+│   └── calls.go           # ListTools, CallTool, _meta per era, resultType
 └── docs/{en,ja}/          # RFP, architecture, design, development plan
 ```
 
