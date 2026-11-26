@@ -101,13 +101,13 @@ func Run(ctx context.Context, kind ClientKind, in io.Reader, out io.Writer, opts
 				// blocks on its stdout, and drop what it says.
 			}
 		}
+		select {
+		case p.readErr <- errors.New("the server closed its stdout, or sent a line over 16 MiB"):
+		default:
+		}
 		// A line over the scanner's cap stops it: drain the rest unread, so
 		// the server never blocks on its stdout.
 		_, _ = io.Copy(io.Discard, in)
-		select {
-		case p.readErr <- errors.New("the server closed its stdout"):
-		default:
-		}
 	}()
 
 	var err error
