@@ -412,7 +412,7 @@ Procedure:
 ### 5.2 Encoding values
 
 ```go
-func ParamValue(v json.RawMessage) (s string, present bool, err error)
+func ParamValue(v json.RawMessage) (s string, present bool, err error) // ErrUnmirrorable for a value that cannot be mirrored
 func EncodeValue(s string) string
 ```
 
@@ -450,6 +450,7 @@ func RequestHeaders(body []byte, legacyVersion string, s Schemas) (http.Header, 
 
 ```go
 type Rejection struct{ Tool, Reason string }
+// the header-name constants HeaderProtocolVersion, HeaderMethod, HeaderName, HeaderParamPrefix are exported too (relays read them)
 type Tracker struct{ /* mu, pending (at most 1024, oldest evicted), legacyVersion, marks map[string][]Mark */ }
 func NewTracker() *Tracker
 func (t *Tracker) Outgoing(body []byte) (http.Header, error)

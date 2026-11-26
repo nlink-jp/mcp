@@ -412,7 +412,7 @@ func ValidateMarks(inputSchema json.RawMessage) ([]Mark, error)
 ### 5.2 値の符号化
 
 ```go
-func ParamValue(v json.RawMessage) (s string, present bool, err error)
+func ParamValue(v json.RawMessage) (s string, present bool, err error) // 写せない値は ErrUnmirrorable
 func EncodeValue(s string) string
 ```
 
@@ -450,6 +450,7 @@ func RequestHeaders(body []byte, legacyVersion string, s Schemas) (http.Header, 
 
 ```go
 type Rejection struct{ Tool, Reason string }
+// ヘッダ名の定数 HeaderProtocolVersion・HeaderMethod・HeaderName・HeaderParamPrefix も公開する（中継が読むため）
 type Tracker struct{ /* mu, pending (上限 1024、古いものから捨てる), legacyVersion, marks map[string][]Mark */ }
 func NewTracker() *Tracker
 func (t *Tracker) Outgoing(body []byte) (http.Header, error)
