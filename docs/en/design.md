@@ -510,7 +510,7 @@ With a legacy upstream, `Open` then falls back by the same rule as on stdio.
 ### 6.1 Probe servers
 
 ```go
-type ServerKind int // ServerLegacy, ServerDual, ServerModernOnly
+type ServerKind int // ServerLegacy, ServerDual, ServerModernOnly; String() is "legacy" / "dual" / "modern"
 type ServerOptions struct {
     UnknownBeforeInit string // Legacy only: "method-not-found" (default), "invalid-params", "silent"
     Log               io.Writer
@@ -532,7 +532,7 @@ Each has one tool (`probe_echo`, argument `text: string`). Their behaviour is wr
 ### 6.2 Probe clients
 
 ```go
-type ClientKind int // ClientLegacyOnly, ClientDual, ClientModernOnly
+type ClientKind int // ClientLegacyOnly, ClientDual, ClientModernOnly; String() is "legacy" / "dual" / "modern"
 type ClientOptions struct {
     StepTimeout    time.Duration // default 5s
     RequestVersion string        // the version LegacyOnly requests in initialize; default 2025-11-25

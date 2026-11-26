@@ -510,7 +510,7 @@ func Classify(id json.RawMessage, status int, contentType string, body []byte) O
 ### 6.1 探りのサーバー
 
 ```go
-type ServerKind int // ServerLegacy, ServerDual, ServerModernOnly
+type ServerKind int // ServerLegacy, ServerDual, ServerModernOnly。String() は "legacy" / "dual" / "modern"
 type ServerOptions struct {
     UnknownBeforeInit string // Legacy のみ: "method-not-found"（既定）, "invalid-params", "silent"
     Log               io.Writer
@@ -532,7 +532,7 @@ func Serve(ctx context.Context, kind ServerKind, in io.Reader, out io.Writer, op
 ### 6.2 探りのクライアント
 
 ```go
-type ClientKind int // ClientLegacyOnly, ClientDual, ClientModernOnly
+type ClientKind int // ClientLegacyOnly, ClientDual, ClientModernOnly。String() は "legacy" / "dual" / "modern"
 type ClientOptions struct {
     StepTimeout    time.Duration // 既定 5s
     RequestVersion string        // LegacyOnly の initialize で求める版。既定 2025-11-25
