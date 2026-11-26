@@ -7,6 +7,7 @@ FUZZTIME ?= 3s
 
 build:
 	go build ./...
+	go build -o dist/mcpprobe ./cmd/mcpprobe
 
 # test runs the unit tests under the race detector, then each fuzz target for
 # a short, bounded run (design §7).
