@@ -4,7 +4,7 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project adheres
 to [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.1.0] - 2026-11-27
 
 ### Added
 
@@ -36,3 +36,10 @@ to [Semantic Versioning](https://semver.org/).
   compatibility matrix.
 - `cmd/mcpprobe`: the probes as a command (`go run`), for verifying servers
   and clients and measuring real peers.
+
+### Verified
+
+- One independent pass of the implementation against the detailed design,
+  and one over the fix diff (`docs/en/development-plan.md`, the records).
+- `go vet` and `go test -race ./...` with the Go 1.23.12 toolchain as well
+  as the current one.

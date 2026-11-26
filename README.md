@@ -12,8 +12,8 @@ design are in [`docs/en/`](docs/en/) ([RFP](docs/en/mcp-rfp.md),
 [architecture](docs/en/architecture.md), [detailed design](docs/en/design.md),
 [development plan](docs/en/development-plan.md)).
 
-> **Status: in development (Phases 2 and 3 done; unreleased).** The API below is the
-> design's and may still change before v0.1.0.
+> **Status: v0.1.0.** The API may still change while the version is v0.x,
+> until it settles across its consumers.
 
 ## Packages
 

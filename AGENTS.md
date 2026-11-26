@@ -10,9 +10,10 @@ modern (per-request `_meta`, 2026-07-28). Module path: `github.com/nlink-jp/mcp`
 Decided by organization ADR-030; the approved design is `docs/{ja,en}/`
 (RFP, architecture, design, development-plan — Japanese is the source).
 
-Status: Phases 2 and 3 done — `mcp`, `wire`, `server`, `client`,
-`httpwire`, `probe`, `cmd/mcpprobe`. Unreleased, in `_wip/`. Phase 4 is the
-reference document, the pre-release pass and v0.1.0. Each consumer migrates in its own
+Status: v0.1.0 — `mcp`, `wire`, `server`, `client`, `httpwire`, `probe`,
+`cmd/mcpprobe`, with the reference manual (`docs/{en,ja}/reference*`;
+`TestTheReferenceNamesEveryExportedName` holds it complete). v1.0.0 follows
+once the API has settled across consumers. Each consumer migrates in its own
 work after v0.1.0 (ADR-025); nothing here changes another repository.
 
 ## Build & Test
