@@ -4,6 +4,24 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project adheres
 to [Semantic Versioning](https://semver.org/).
 
+## [0.3.0] - 2026-11-27
+
+### Changed
+
+- `server.ToolServer`: EOF of stdin now means no more requests will come.
+  The queued and running calls are answered before `Serve` returns, so piping
+  requests in and closing gets every answer, as the in-house servers did before
+  moving onto this module. Only a cancelled ctx or a failed write discards
+  them, waiting up to `ShutdownGrace` (design §3.5 step 5, which records the
+  departure from stdio's "SHOULD exit promptly": the client bounds the end).
+- `Serve` returns an error for a nil `in` or `out` instead of panicking in its
+  reader goroutine.
+
+### Documentation
+
+- `docs/{ja,en}/server-migration`: the common policy for moving the in-house
+  servers onto `server.ToolServer` (organization ADR-030 §5, step 4).
+
 ## [0.2.0] - 2026-11-27
 
 ### Added
