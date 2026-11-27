@@ -89,7 +89,7 @@ JSON-RPC: `CodeParseError`（-32700）、`CodeInvalidRequest`（-32600）、`Cod
 
 ### `ErrLineTooLong`
 
-上限を超えた行。改行まで読んで捨ててあり、次の `Next` はその次の行を読みます。
+上限を超えた行。`NewReader` の Reader では改行まで読んで捨ててあり、次の `Next` はその次の行を読みます。`NewEndingReader` の Reader では行の残りを読んでおらず、以後の `Next` もすべて `ErrLineTooLong` を返します。
 
 ### `type Reader`
 
@@ -97,11 +97,15 @@ JSON-RPC: `CodeParseError`（-32700）、`CodeInvalidRequest`（-32600）、`Cod
 
 ### `NewReader(r io.Reader, max int) *Reader`
 
-r の上の Reader。`max <= 0` は `DefaultMaxLine`。
+r の上の Reader。`max <= 0` は `DefaultMaxLine`。長すぎる行は読み捨てて読み続けます（サーバーと中継）。
+
+### `NewEndingReader(r io.Reader, max int) *Reader`
+
+長すぎる行で読むのを終える、r の上の Reader。行が上限を超えた時点で、その行の残りを読まずに `ErrLineTooLong` を返し、以後もずっと返します。読む量は上限＋2 バイトとバッファ 1 回分までなので、改行を書かずに出し続ける相手でも、すぐに終わりが分かります。クライアントの `LineConn` が使います。`max <= 0` は `DefaultMaxLine`。
 
 ### `(*Reader) Next() ([]byte, error)`
 
-次の空でない行を、改行と末尾の `\r` を除いて返します。空行は飛ばし、改行の無い最後の行も返します。返すスライスは呼ぶ側のものです。エラーは `io.EOF`、`ErrLineTooLong`（読み続けられる）、元のリーダーのエラー。
+次の空でない行を、改行と末尾の `\r` を除いて返します。空行は飛ばし、改行の無い最後の行も返します。返すスライスは呼ぶ側のものです。エラーは `io.EOF`、`ErrLineTooLong`（`NewReader` の Reader なら読み続けられる。`NewEndingReader` の Reader では読めない）、元のリーダーのエラー。
 
 ### `type Writer`
 

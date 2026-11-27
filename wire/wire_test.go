@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 func readAll(t *testing.T, r *Reader) (lines []string, tooLong int) {
@@ -177,5 +178,99 @@ func FuzzReader(f *testing.F) {
 			}
 		}
 		t.Fatal("reader did not reach EOF")
+	})
+}
+
+// endless yields 'x' for ever and counts what it handed out.
+type endless struct{ n int }
+
+func (e *endless) Read(p []byte) (int, error) {
+	for i := range p {
+		p[i] = 'x'
+	}
+	e.n += len(p)
+	return len(p), nil
+}
+
+// NewEndingReader (design §3.1): a line without a newline that never ends
+// is reported after reading at most the cap plus 2 bytes and one buffer
+// fill, and the reading stays ended.
+func TestEndingReaderStopsAtTheCap(t *testing.T) {
+	const max = 1000
+	src := &endless{}
+	r := NewEndingReader(src, max)
+	done := make(chan error, 1)
+	go func() {
+		_, err := r.Next()
+		done <- err
+	}()
+	var err error
+	select {
+	case err = <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("an endless line without a newline was never reported")
+	}
+	if !errors.Is(err, ErrLineTooLong) {
+		t.Fatalf("err = %v, want ErrLineTooLong", err)
+	}
+	if limit := max + 2 + 64<<10; src.n > limit {
+		t.Errorf("read %d bytes, more than the cap plus one buffer fill (%d)", src.n, limit)
+	}
+	for i := 0; i < 3; i++ {
+		if _, err := r.Next(); !errors.Is(err, ErrLineTooLong) {
+			t.Fatalf("Next after the over-long line = %v, want ErrLineTooLong again", err)
+		}
+	}
+}
+
+// A line at the cap is still a line, and an over-long line followed by a
+// valid one ends the reading (unlike NewReader, which goes on).
+func TestEndingReaderAtAndOverTheCap(t *testing.T) {
+	at := strings.Repeat("a", 8)
+	r := NewEndingReader(strings.NewReader(at+"\r\n"+strings.Repeat("b", 9)+"\nok\n"), 8)
+	line, err := r.Next()
+	if err != nil || string(line) != at {
+		t.Fatalf("Next = %q, %v; want the line at the cap", line, err)
+	}
+	if _, err := r.Next(); !errors.Is(err, ErrLineTooLong) {
+		t.Fatalf("Next = %v, want ErrLineTooLong", err)
+	}
+	if _, err := r.Next(); !errors.Is(err, ErrLineTooLong) {
+		t.Fatalf("Next after the over-long line = %v, want ErrLineTooLong (the reading ended)", err)
+	}
+}
+
+// FuzzEndingReader: for any input, no line over the cap is returned, and
+// once ErrLineTooLong is returned it is returned for good.
+func FuzzEndingReader(f *testing.F) {
+	f.Add([]byte("{}\n[1]\r\n\n"), 4)
+	f.Add([]byte(strings.Repeat("x", 100)+"\nab"), 8)
+	f.Fuzz(func(t *testing.T, data []byte, max int) {
+		if max <= 0 || max > 1<<16 {
+			max = 16
+		}
+		r := NewEndingReader(bytes.NewReader(data), max)
+		ended := false
+		for i := 0; i < len(data)+2; i++ {
+			line, err := r.Next()
+			if ended && !errors.Is(err, ErrLineTooLong) {
+				t.Fatalf("after ErrLineTooLong, Next = %q, %v", line, err)
+			}
+			switch {
+			case errors.Is(err, ErrLineTooLong):
+				ended = true
+				continue
+			case errors.Is(err, io.EOF):
+				return
+			case err != nil:
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if len(line) > max {
+				t.Fatalf("line of %d bytes over cap %d", len(line), max)
+			}
+		}
+		if !ended {
+			t.Fatal("reader did not reach EOF")
+		}
 	})
 }

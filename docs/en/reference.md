@@ -109,8 +109,10 @@ One message per line, with a cap. Shared by server, client and relays.
 
 ### `ErrLineTooLong`
 
-A line over the cap. It has been read through to its newline and discarded;
-the next `Next` reads the line after it.
+A line over the cap. From a `NewReader` Reader it has been read through to its
+newline and discarded, and the next `Next` reads the line after it; from a
+`NewEndingReader` Reader the rest of the line was not read, and every later
+`Next` returns `ErrLineTooLong` again.
 
 ### `type Reader`
 
@@ -118,14 +120,24 @@ Reads one line at a time, up to a cap.
 
 ### `NewReader(r io.Reader, max int) *Reader`
 
-A Reader over r. `max <= 0` means `DefaultMaxLine`.
+A Reader over r. `max <= 0` means `DefaultMaxLine`. An over-long line is
+skipped and reading goes on (servers and relays).
+
+### `NewEndingReader(r io.Reader, max int) *Reader`
+
+A Reader over r whose reading ends at an over-long line: `Next` returns
+`ErrLineTooLong` as soon as a line passes the cap, without reading the rest of
+it, and for good after that. It reads no more than the cap plus 2 bytes and one
+buffer fill, so a peer writing without a newline is seen to end at once. The
+client's `LineConn` uses it. `max <= 0` means `DefaultMaxLine`.
 
 ### `(*Reader) Next() ([]byte, error)`
 
 The next non-empty line, without its newline and trailing `\r`; blank lines
 are skipped, a last line without a newline is returned. The slice is the
-caller's. Errors: `io.EOF`, `ErrLineTooLong` (reading can continue), or the
-reader's own error.
+caller's. Errors: `io.EOF`, `ErrLineTooLong` (reading can continue from a
+`NewReader` Reader, not from a `NewEndingReader` one), or the reader's own
+error.
 
 ### `type Writer`
 

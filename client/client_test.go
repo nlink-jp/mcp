@@ -887,3 +887,40 @@ type gatedWriter struct{ release chan struct{} }
 
 func (g *gatedWriter) Write(p []byte) (int, error) { <-g.release; return len(p), nil }
 func (g *gatedWriter) Close() error                { return nil }
+
+// endlessLine yields 'x' for ever: a peer writing without a newline.
+type endlessLine struct{}
+
+func (endlessLine) Read(p []byte) (int, error) {
+	for i := range p {
+		p[i] = 'x'
+	}
+	return len(p), nil
+}
+
+// LineConn reads with wire.NewEndingReader (design §4.1): against a peer
+// that writes without ever writing a newline, Recv reports the over-long
+// line at once rather than discarding until a newline that never comes.
+func TestRecvEndsAtAnOverlongLineWithoutANewline(t *testing.T) {
+	_, w := io.Pipe()
+	c, err := NewLineConn(endlessLine{}, w, func() {}, LineOptions{MaxLine: 1 << 16})
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, err := c.Recv()
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if !errors.Is(err, ErrLineTooLong) {
+			t.Fatalf("Recv = %v, want ErrLineTooLong", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("Recv kept reading an endless line")
+	}
+	if _, err := c.Recv(); !errors.Is(err, ErrLineTooLong) {
+		t.Errorf("Recv after the over-long line = %v, want ErrLineTooLong again", err)
+	}
+}

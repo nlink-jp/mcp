@@ -18,8 +18,10 @@ import (
 // decision 12).
 const DefaultMaxLine = 16 << 20
 
-// ErrLineTooLong reports a line over the cap. The line has been read through
-// to its newline and discarded; the next call to Next reads the line after it.
+// ErrLineTooLong reports a line over the cap. From a Reader made by NewReader
+// the line has been read through to its newline and discarded, and the next
+// call to Next reads the line after it; from one made by NewEndingReader the
+// rest of the line was not read, and every later call returns it again.
 var ErrLineTooLong = errors.New("wire: line exceeds the length cap")
 
 // Reader reads one line at a time, up to a cap.
@@ -27,6 +29,10 @@ type Reader struct {
 	br  *bufio.Reader
 	max int
 	eof bool
+	// ending makes an over-long line end the reading (NewEndingReader);
+	// over records that it has.
+	ending bool
+	over   bool
 }
 
 // NewReader returns a Reader over r. A max of zero or less means
@@ -38,6 +44,19 @@ func NewReader(r io.Reader, max int) *Reader {
 	return &Reader{br: bufio.NewReaderSize(r, 64<<10), max: max}
 }
 
+// NewEndingReader returns a Reader over r whose reading ends at an over-long
+// line: Next returns ErrLineTooLong as soon as a line passes the cap, without
+// reading the rest of it, and every later call returns ErrLineTooLong too. It
+// reads no more than the cap plus 2 bytes and one buffer fill, so a peer that
+// writes without ever writing a newline is seen to end at once. The client's
+// LineConn uses it; servers and relays use NewReader (design §3.1). A max of
+// zero or less means DefaultMaxLine.
+func NewEndingReader(r io.Reader, max int) *Reader {
+	rd := NewReader(r, max)
+	rd.ending = true
+	return rd
+}
+
 // Next returns the next non-empty line, without its newline and without a
 // trailing carriage return. Lines that are empty or only white space are
 // skipped. A last line that ends at EOF without a newline is returned as a
@@ -47,6 +66,9 @@ func NewReader(r io.Reader, max int) *Reader {
 // line (reading can continue); any other error from the underlying reader.
 func (r *Reader) Next() ([]byte, error) {
 	for {
+		if r.over {
+			return nil, ErrLineTooLong
+		}
 		if r.eof {
 			return nil, io.EOF
 		}
@@ -69,6 +91,10 @@ func (r *Reader) readLine() ([]byte, error) {
 		chunk, err := r.br.ReadSlice('\n')
 		if !tooLong {
 			if len(acc)+len(chunk) > r.max+2 { // room for "\r\n" beyond the cap
+				if r.ending {
+					r.over = true
+					return nil, ErrLineTooLong
+				}
 				tooLong = true
 				acc = nil
 			} else {
@@ -97,6 +123,9 @@ func (r *Reader) readLine() ([]byte, error) {
 		acc = bytes.TrimSuffix(acc, []byte("\n"))
 		acc = bytes.TrimSuffix(acc, []byte("\r"))
 		if len(acc) > r.max {
+			if r.ending {
+				r.over = true
+			}
 			return nil, ErrLineTooLong
 		}
 		if len(bytes.TrimSpace(acc)) == 0 {

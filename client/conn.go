@@ -63,7 +63,7 @@ func NewLineConn(r io.Reader, w io.WriteCloser, abort func(), opts LineOptions) 
 	if r == nil || w == nil {
 		return nil, errors.New("client: NewLineConn needs both streams")
 	}
-	c := &lineConn{r: wire.NewReader(r, opts.MaxLine), w: w, abort: abort, lock: make(chan struct{}, 1)}
+	c := &lineConn{r: wire.NewEndingReader(r, opts.MaxLine), w: w, abort: abort, lock: make(chan struct{}, 1)}
 	return c, nil
 }
 
