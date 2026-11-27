@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Draft (2026-11-27) |
+| Status | Approved (2026-11-27) |
 | Covers | The 32 in-house stdio MCP servers (organization ADR-030 §5, step 4) |
 | Requires | nlink-jp/mcp v0.3.0 (the amended meaning of EOF; detailed design §3.5) |
 | Oracles | Organization ADR-030, this document, each repository's ADR |
