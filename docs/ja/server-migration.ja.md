@@ -59,6 +59,7 @@
   - `Options.QueueDepth`: 256。移行前は、並べて送られた呼び出しを断らずに待たせていた。既定の 16 だと、長い呼び出しの間に 17 件目から -32603「server busy」になる。
   - `ShutdownGrace`・`MaxLine`: 既定のまま。
   - `Logger`: リポにすでにある `slog`（ファイルへ出すリポはそれ）。無ければ stderr への `slog`（Warn 以上）。stdout には JSON-RPC だけを書く。
+- **シグナル**: 呼び出し側は、SIGINT と SIGTERM で取り消される ctx（`signal.NotifyContext`）を `Serve` に渡す。モジュールは ctx の取り消しですぐに戻るので、後片づけの defer（一時ファイルの削除、コンテナの停止など）が走る。`context.Background()` を渡すと、SIGTERM でプロセスが落ち、defer が走らない。*（2026-11-28 追加。issue nlink-jp/mcp#1。asn-lookup の移行で見つかった。）*
 
 ## 3. ツールの失敗はツールの結果のまま
 
@@ -102,7 +103,8 @@
   - ジョブを `ServerCtx` / `JobCtx` / マネージャの ctx で動かしているリポは、そのままでよい。
 - 課金の後の読み取りや記録は `context.WithoutCancel` にする。shodan の検索の後のクレジットの読み取りがこれに当たる。取り消されると `halt` に入り、以後の検索が止まる。
 - ctx を受け取るエンジンには、ハンドラの ctx を渡す（urlscan は `context.Background()` を固定で渡している）。ctx を受け取らないエンジンは、そのままでよい（取り消しても止まらないだけで、結果は書かれない）。
-- `update_db` / `update_list` などの書き込みが途中で取り消されても、半端なファイルが残らないことを各リポで確かめる（一時ファイルに書いてから rename する）。残るなら直す。
+- `update_db` / `update_list` などの書き込みが途中で取り消されても、半端なファイルが残らないことを、各リポで**試験で**確かめる（一時ファイルに書いてから rename する）。残るなら直す。
+  - 試験の形: ctx を待つ取得の代役を使い、クライアントの `CancelNotice` で途中で取り消す。そのうえで、元のファイルがバイト単位で同じであること、一時ファイルが残らないことを確かめる。*（2026-11-28 追加。issue nlink-jp/mcp#1。）*
 - 「cancelled は無視する」と書いた文書とコメントを実態に合わせる（brave の usage.md・CLAUDE.md・AGENTS.md・server.go、web-fetch の server.go）。
 
 ## 6. 試験

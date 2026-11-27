@@ -71,6 +71,10 @@ layer becomes a `server.ToolServer`. No public name is removed; adding one for t
   - `ShutdownGrace`, `MaxLine`: the defaults.
   - `Logger`: the repository's existing `slog` (the file logger, where there is one); otherwise a `slog` to stderr
     (Warn and above). Stdout carries JSON-RPC only.
+- **Signals**: the caller passes `Serve` a ctx cancelled by SIGINT and SIGTERM (`signal.NotifyContext`). The module
+  returns at once on a cancelled ctx, so cleanup defers run (removing a temporary file, stopping containers). Passed
+  `context.Background()`, a SIGTERM ends the process and no defer runs. *(Added 2026-11-28; issue nlink-jp/mcp#1,
+  found in asn-lookup's move.)*
 
 ## 3. A tool's failure stays a tool result
 
@@ -122,8 +126,10 @@ returns.
   cancelled, it enters `halt` and stops every later search.
 - An engine that takes a ctx gets the handler's (urlscan passes a fixed `context.Background()`). An engine that
   takes none stays as it is: it does not stop when cancelled, but its result is not written.
-- Each repository confirms that a write such as `update_db` / `update_list` cancelled midway leaves no partial file
-  (write a temporary file, then rename). Where one is left, it is fixed.
+- Each repository confirms **with a test** that a write such as `update_db` / `update_list` cancelled midway leaves
+  no partial file (write a temporary file, then rename). Where one is left, it is fixed.
+  - The test: a fetcher stand-in that waits on its ctx, cancelled midway through the client's `CancelNotice`; the old
+    file is byte-identical afterwards and no temporary file is left. *(Added 2026-11-28; issue nlink-jp/mcp#1.)*
 - Documents and comments saying "cancelled is ignored" are brought in line (brave's usage.md, CLAUDE.md, AGENTS.md
   and server.go; web-fetch's server.go).
 
