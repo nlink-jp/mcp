@@ -60,18 +60,21 @@ func IsModernErrorCode(code int) bool // true for -32020, -32021, -32022 only
 
 ```go
 type Reader struct{ /* bufio.Reader, max int */ }
-func NewReader(r io.Reader, max int) *Reader
-func (r *Reader) Next() (line []byte, err error) // err: io.EOF, ErrLineTooLong (reading can continue), other
+func NewReader(r io.Reader, max int) *Reader       // an over-long line is skipped
+func NewEndingReader(r io.Reader, max int) *Reader // an over-long line ends the reading
+func (r *Reader) Next() (line []byte, err error) // err: io.EOF, ErrLineTooLong, other
 type Writer struct{ /* mu, w */ }
 func NewWriter(w io.Writer) *Writer
 func (w *Writer) Write(msg []byte) error // Compact → append '\n' → one Write
 ```
 
 - `Next` loops on `bufio.Reader.ReadSlice('\n')`. Past the cap, it reads through to the newline, discards, and returns `ErrLineTooLong`. A trailing `\r` is removed (for CRLF peers). Empty and all-whitespace lines are skipped.
+- A `Reader` from `NewReader` can go on after `ErrLineTooLong` (the next `Next` reads the line after it). Servers and relays use it, so that one over-long line does not end the connection.
+- A `Reader` from `NewEndingReader` returns `ErrLineTooLong` as soon as a line passes the cap, without reading the rest of it, and every later `Next` returns `ErrLineTooLong` too. It reads no more than the cap plus 2 bytes and one `bufio` fill, so even a peer that writes without ever writing a newline is seen to end at once. The client's `LineConn` uses it (§4.1). *(Added 2026-11-27: the pre-release review of gem-agent's migration found that with `NewReader`, `Done` stays open until a newline comes.)*
 - A last line that reaches EOF without a newline is returned as a line (if broken, it becomes `-32700` later).
 - `Write` refuses a value `json.Compact` cannot compact (a caller error) and returns the error.
 
-**Tests**: a line exactly at the cap, at cap+1, far over the cap followed by a valid line, CRLF, empty lines, a last line without a newline. Fuzz (`FuzzReader`): for any input, no line over the cap is returned and nothing panics.
+**Tests**: a line exactly at the cap, at cap+1, far over the cap followed by a valid line, CRLF, empty lines, a last line without a newline. `NewEndingReader`: a line exactly at the cap is returned; an endless line without a newline (a reader that never ends) returns `ErrLineTooLong` having read no more than the cap plus 2 bytes and one `bufio` fill; a later `Next` returns `ErrLineTooLong` too. Fuzz (`FuzzReader`): for either `Reader` and any input, no line over the cap is returned and nothing panics.
 
 ### 3.2 `Inspect`
 
@@ -279,6 +282,7 @@ var ErrLineTooLong = wire.ErrLineTooLong // returned by Recv; an alias for consu
   - `abort` is called at most once in the life of the `Conn`. After it, the `Conn` is ended: every later `Send` returns `ErrNotSent` without writing, and `Recv` ends with the EOF of the peer's exit.
   - A write error (EPIPE and the like) is also returned wrapped in `ErrNotSent`: a write cut short has no newline, so the peer never processes it.
 - Writes are serialized by one lock, and the wait for the lock is bounded by the same `ctx`. If the deadline comes while waiting for the lock (this write has not started), `ErrNotSent` is returned without calling `abort`; the write holding the lock reaches `abort` by its own deadline.
+- `Recv` reads with `wire.NewEndingReader`. An over-long line is a cause for the `Client` to end the whole connection (§4.4), so there is no reason to read the rest of it to its newline. Reading on, `Done` stays open against a server that writes without a newline, and the reader keeps spending CPU discarding. *(Amended 2026-11-27.)*
 - A nil `abort` (or a nil stream) makes `NewLineConn` return an error: a `Conn` that cannot keep its deadlines is never made.
 - `Close` calls `w.Close()` (the peer ends on EOF).
 

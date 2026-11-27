@@ -63,7 +63,7 @@ Data flow:
 
 **Holds**: a capped line reader (`Reader`) and a writer that writes each line in one call (`Writer`, serialized). It is exported so that relays get the framing of RFP 2(b)-2 from the module.
 
-**Contract**: `Reader.Next()` returns one line up to the newline. A line over the cap is read through to its newline and discarded, reported as too long, and reading continues with the next line. Empty lines are skipped. `Writer.Write(msg)` compacts the JSON, adds a newline and writes it with one `Write`. Safe for concurrent use.
+**Contract**: `Reader.Next()` returns one line up to the newline. A line over the cap is read through to its newline and discarded, reported as too long, and reading continues with the next line (the client's reading ends at an over-long line instead; detailed design §3.1). Empty lines are skipped. `Writer.Write(msg)` compacts the JSON, adds a newline and writes it with one `Write`. Safe for concurrent use.
 
 **Does not hold**: any meaning of the JSON; deadlines (the caller holds them).
 

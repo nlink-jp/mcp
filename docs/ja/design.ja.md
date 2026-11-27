@@ -60,18 +60,21 @@ func IsModernErrorCode(code int) bool // -32020, -32021, -32022 のときだけ�
 
 ```go
 type Reader struct{ /* bufio.Reader, max int */ }
-func NewReader(r io.Reader, max int) *Reader
-func (r *Reader) Next() (line []byte, err error) // err: io.EOF, ErrLineTooLong（読み続けられる）, その他
+func NewReader(r io.Reader, max int) *Reader       // 長すぎる行は読み捨てて続ける
+func NewEndingReader(r io.Reader, max int) *Reader // 長すぎる行で読むのを終える
+func (r *Reader) Next() (line []byte, err error) // err: io.EOF, ErrLineTooLong, その他
 type Writer struct{ /* mu, w */ }
 func NewWriter(w io.Writer) *Writer
 func (w *Writer) Write(msg []byte) error // Compact → '\n' を足す → 1 回の Write
 ```
 
 - `Next` は `bufio.Reader.ReadSlice('\n')` を繰り返す。上限を超えたら、改行まで読み捨てて `ErrLineTooLong` を返す。末尾の `\r` は取る（CRLF の相手に備える）。空行・空白だけの行は飛ばす。
+- `NewReader` の `Reader` は、`ErrLineTooLong` の後も読み続けられる（次の `Next` はその次の行を読む）。サーバーと中継が使う。1 つの長すぎる行で接続を終えないためである。
+- `NewEndingReader` の `Reader` は、行が上限を超えた時点で、その行の残りを読まずに `ErrLineTooLong` を返す。以後の `Next` もすべて `ErrLineTooLong` を返す。読む量は、上限＋2 バイトと `bufio` の 1 回分を超えない。改行を書かずに出し続ける相手でも、読み手はすぐに終わりを知る。クライアントの `LineConn` が使う（§4.1）。*（2026-11-27 追加。gem-agent の移行のリリース前の検証で、`NewReader` では改行が来るまで `Done` が閉じないと分かった。）*
 - 改行の無いまま EOF に達した最後の行は、1 行として返す（壊れていれば後で -32700 になる）。
 - `Write` は `json.Compact` に失敗した値を書かない（呼ぶ側の誤りなのでエラーを返す）。
 
-**テスト**: 上限ちょうど／上限+1／上限を大きく超える行の後に正しい行が続く場合／CRLF／空行／改行の無い最後の行。fuzz（`FuzzReader`）: どんな入力でも、上限を超える行を返さず、panic しない。
+**テスト**: 上限ちょうど／上限+1／上限を大きく超える行の後に正しい行が続く場合／CRLF／空行／改行の無い最後の行。`NewEndingReader`: 上限ちょうどの行は返す。改行の無い終わらない行（読んでも終わらないリーダー）で、上限＋2 バイトと `bufio` の 1 回分までしか読まずに `ErrLineTooLong` を返す。その後の `Next` も `ErrLineTooLong`。fuzz（`FuzzReader`）: どちらの `Reader` でも、どんな入力でも、上限を超える行を返さず、panic しない。
 
 ### 3.2 `Inspect`
 
@@ -279,6 +282,7 @@ var ErrLineTooLong = wire.ErrLineTooLong // Recv が返す。client だけを取
   - `abort` を呼ぶのは、その `Conn` の生涯で 1 回だけである。`abort` の後、`Conn` は終わった状態になる。以後の `Send` は書かずに `ErrNotSent` を返す。`Recv` は相手の終了による EOF で終わる。
   - 書き込みのエラー（EPIPE など）も `ErrNotSent` を包んで返す。行の途中で切れた書き込みには改行が無いので、相手は処理しない。
 - 書き込みは 1 本のロックで直列にする。ロック待ちも同じ `ctx` で区切る。ロック待ちの間に期限が来たら（自分の書き込みはまだ始まっていない）、`abort` は呼ばずに `ErrNotSent` を返す。ロックを持っている書き込みは、自分の期限で `abort` に至る。
+- `Recv` は `wire.NewEndingReader` で読む。長すぎる行は `Client` がつなぎ全体を終える原因なので（§4.4）、その行の残りを改行まで読む理由がない。読み続けると、改行を書かずに出し続けるサーバーに対して `Done` が閉じず、読み捨てに CPU を使い続ける。*（2026-11-27 改め。）*
 - `abort` が nil なら（ストリームが nil でも）、`NewLineConn` がエラーを返す（期限を守れない `Conn` を作らせない）。
 - `Close` は `w.Close()` を呼ぶ（相手は EOF で終わる）。
 
