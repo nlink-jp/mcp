@@ -214,7 +214,7 @@ type Options struct {
     MaxLine       int           // 既定 16 MiB
     Workers       int           // 既定 1、上限 64
     QueueDepth    int           // 既定 16
-    ShutdownGrace time.Duration // 既定 5s
+    ShutdownGrace time.Duration // 既定 5s。ctx の取り消しと書き込みの失敗の後だけに効く（EOF には効かない）
     Logger        *slog.Logger
 }
 func New(info Info, opts Options) (*ToolServer, error)
@@ -245,6 +245,8 @@ func (s *ToolServer) Serve(ctx context.Context, in io.Reader, out io.Writer) err
    - `Result` が nil、または `Content` が nil なら、`content: []` として書く。
 5. 終わり方は 2 通りある。*（2026-11-27 改め。以前は EOF も取り消しと同じに扱い、列と実行中の結果を捨てていた。それではパイプで要求を流し込む使い方と e2e に答えが返らない。移行前の自前のサーバ 32 本は、届いた要求にはすべて答えてから終わっていた。）*
    - **stdin が EOF になる**（読み取りのエラーも同じ）: もう要求は来ない、という意味に取る。列に残った要求も実行中の要求も最後まで動かし、その結果を書いてから戻る。待つ長さに上限は置かない（ハンドラの戻りを待つ。書き込みに失敗するか ctx が取り消されたら、次の項に移る）。nil を返す。
+     - **仕様からの意図した逸脱**: stdio の Shutdown は「サーバは stdin が閉じたら速やかに終わるべき（SHOULD）」と書く。ここでは、届いた要求に答えることを速やかさより先にする。終わらせる上限は、同じ節がクライアントに持たせている。stdin を閉じた後で待ち、待ちきれなければ SIGTERM、続いて SIGKILL を送る。SIGTERM を受けたサーバが ctx を取り消せば、次の項に移る。
+     - ctx を見ないハンドラが戻らないとき、また、クライアントが stdout を読まずに待っていて書き込みがパイプで詰まったときは、`Serve` は戻らない。これを解くのも、クライアントの強制終了か、signal による ctx の取り消しである（移行前の自前のサーバも、直列に処理していたので同じだった）。
    - **`ctx` が取り消される、または書き込みが失敗する**: 読み取りと書き込みを止める。列に残ったものは捨て、実行中のハンドラの context を取り消し、`ShutdownGrace` まで戻りを待つ。その間に戻った結果も書かない（仕様 Cancellation: 取り消した要求には送らない）。ctx の取り消しでは nil を、書き込みの失敗ではそのエラーを返す。
 6. `in` または `out` が nil なら、何も始めずにエラーを返す。
 7. 書き込みは `wire.Writer` 1 つで直列にする。1 メッセージは 1 回の `Write` で書く。

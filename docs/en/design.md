@@ -214,7 +214,7 @@ type Options struct {
     MaxLine       int           // default 16 MiB
     Workers       int           // default 1, at most 64
     QueueDepth    int           // default 16
-    ShutdownGrace time.Duration // default 5s
+    ShutdownGrace time.Duration // default 5s; applies only after ctx cancellation or a failed write (not at EOF)
     Logger        *slog.Logger
 }
 func New(info Info, opts Options) (*ToolServer, error)
@@ -245,6 +245,8 @@ func (s *ToolServer) Serve(ctx context.Context, in io.Reader, out io.Writer) err
    - A nil `Result`, or a nil `Content`, is written as `content: []`.
 5. There are two ways to end. *(Amended 2026-11-27. Earlier, EOF was treated like a cancellation and the queue and running results were discarded, so piping requests in and closing gave no answers, in use and in e2e; the 32 in-house servers before the migration answered every request they had received before ending.)*
    - **stdin reaches EOF** (a read error likewise): taken to mean no more requests will come. Queued and running requests run to the end and their results are written before `Serve` returns. There is no bound on the wait (it waits for the handlers to return; a failed write or a cancelled ctx moves to the next case). It returns nil.
+     - **A deliberate departure from the specification**: stdio's Shutdown says the server SHOULD exit promptly when its stdin is closed. Here, answering the requests that arrived comes before promptness. The bound on ending belongs to the client, as the same section gives it: after closing stdin the client waits, then sends SIGTERM and then SIGKILL. A server that turns SIGTERM into a cancelled ctx moves to the next case.
+     - `Serve` does not return while a handler that ignores its ctx has not returned, nor while a write is blocked because the client waits without reading stdout and the pipe is full. These too are ended by the client's forced termination or by a signal cancelling the ctx (the in-house servers before the migration, being serial, behaved the same).
    - **`ctx` is cancelled, or a write fails**: reading and writing stop. Queued requests are discarded, running handlers have their contexts cancelled, and `Serve` waits up to `ShutdownGrace` for them to return, writing none of their results (spec Cancellation: nothing is sent for a cancelled request). It returns nil for ctx cancellation and the write error for a failed write.
 6. A nil `in` or `out` makes `Serve` return an error before starting anything.
 7. All writes go through one `wire.Writer`; each message is one `Write`.
