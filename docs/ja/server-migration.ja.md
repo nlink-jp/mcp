@@ -105,6 +105,15 @@
 - ctx を受け取るエンジンには、ハンドラの ctx を渡す（urlscan は `context.Background()` を固定で渡している）。ctx を受け取らないエンジンは、そのままでよい（取り消しても止まらないだけで、結果は書かれない）。
 - `update_db` / `update_list` などの書き込みが途中で取り消されても、半端なファイルが残らないことを、各リポで**試験で**確かめる（一時ファイルに書いてから rename する）。残るなら直す。
   - 試験の形: ctx を待つ取得の代役を使い、クライアントの `CancelNotice` で途中で取り消す。そのうえで、元のファイルがバイト単位で同じであること、一時ファイルが残らないことを確かめる。*（2026-11-28 追加。issue nlink-jp/mcp#1。）*
+- **取り消しは失敗ではない。** 取り消しを、取得の失敗と同じ経路（前回の内容で埋める、警告に積んで続ける、ソフトな失敗として扱う）に入れない。
+  - どの段でも `ctx.Err()` を見て止め、書き込みの前にもう一度確かめる。
+  - 試験は、最初の段だけでなく、どの段でも取り消す（2 本目以降の取得、本文の途中）。
+  - *（2026-11-28 追加。issue nlink-jp/mcp#2。家系 A の検証で、mac が最初の登録簿でしか止まらず、残りを欠いた保存先を書き直していた。）*
+- **状態を作る・消す外部の命令は、取り消しで途中で殺さない。**
+  - `podman run` / `podman rm` などは、`context.WithoutCancel` に上限時間を付けて最後まで動かし、作ったものは記録する。途中で殺すと、記録されないコンテナが残り、後片づけでも止まらない。
+  - `exec.CommandContext` が時間切れや取り消しで殺すのは、手元のクライアントだけである。`podman exec` の中の処理は動き続ける（実測）。コンテナの中でも止める。
+  - *（2026-11-28 追加。issue nlink-jp/mcp#2。data-toolbox-mcp の検証で見つかった。）*
+- **シャットダウンの猶予を過ぎた SIGTERM では、書き込みの途中でプロセスが終わりうる。** 一時ファイルが残りうるので、`cache clear` などの掃除は、それも消す。*（2026-11-28 追加。issue nlink-jp/mcp#2。）*
 - 「cancelled は無視する」と書いた文書とコメントを実態に合わせる（brave の usage.md・CLAUDE.md・AGENTS.md・server.go、web-fetch の server.go）。
 
 ## 6. 試験
@@ -115,7 +124,9 @@
   - `ListTools` と `CallTool` を使う。
   - ヘルパは、それを使うパッケージの `_test.go` に置く（パッケージをまたいで共有しない）。
   - 握手を手で書かないので、組織 ADR-030 §6 に触れない。
+  - JSON-RPC の行をクライアントで再生する中継のヘルパは、通知・ping・initialize を、サーバに代わって答えない。答えると、それを確かめる試験が何も確かめない。開いたときの instructions は、クライアントが受け取った値を比べる。*（2026-11-28 追加。issue nlink-jp/mcp#2。）*
   - 該当する配線の試験の例: abuse・cert・vpn・opencti の `internal/app/app_test.go`、malware の `integration_test.go`、brave・web-fetch の `app_test.go`、pcap・data-toolbox の `cmd/serve_test.go`、chrome-pilot・report-studio の `cmd/root_test.go`。
+- **シグナルの試験は、登録したシグナルまで確かめる。** `signal.NotifyContext` の代役は、受け取ったシグナルの一覧に SIGINT と SIGTERM があることを確かめる。*（2026-11-28 追加。issue nlink-jp/mcp#2。）*
 - **探りのクライアント 3 種を当てる試験を足す**（ADR-030 §7）。
   - `probe.Run` を、旧方式のみ・両対応・新方式のみの 3 種で走らせる。
   - 結果は `probe.Expect(kind, probe.ServerDual)` と一致し、違反と警告が 0 であること。
@@ -132,7 +143,7 @@
 - 「依存ゼロ」「標準ライブラリのみ」と書いた README の日英・AGENTS.md・CLAUDE.md・doc.go を改める。新しい書き方は「標準ライブラリと、同じ規則で書かれた nlink-jp のモジュール（組織 ADR-030）」。
 - CHANGELOG に、新方式への対応と、§4 の表のうちそのリポで変わる行を書く。
 - 版は minor を上げる（新方式への対応は機能の追加）。
-- 各リポに ADR を置く（日英、INDEX）。ADR の置き場が無いリポには `docs/{en,ja}/adr/` を作る。ADR の番号は、そのリポの次の番号。
+- 各リポに ADR を置く（日英）。*（2026-11-28 改訂。issue nlink-jp/mcp#2。INDEX は、どのリポにも無いので求めない。）*ADR の置き場が無いリポには `docs/{en,ja}/adr/` を作る。ADR の番号は、そのリポの次の番号。
   - **書くこと**: この文書を引くこと、家系、リポごとの違い（§2〜§5 で当てはまる項）、試験の直し、見つけた不具合。
 
 ## 8. 移行のついでに直す、見つかった不具合

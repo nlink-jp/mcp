@@ -130,6 +130,20 @@ returns.
   no partial file (write a temporary file, then rename). Where one is left, it is fixed.
   - The test: a fetcher stand-in that waits on its ctx, cancelled midway through the client's `CancelNotice`; the old
     file is byte-identical afterwards and no temporary file is left. *(Added 2026-11-28; issue nlink-jp/mcp#1.)*
+- **A cancellation is not a failure.** It is never routed down the path of a failed fetch (filling in from the
+  previous copy, warning and carrying on, treating it as a soft failure).
+  - Every stage checks `ctx.Err()` and stops, and checks once more before writing.
+  - The test cancels at every stage, not only the first (a later fetch, part-way through a body).
+  - *(Added 2026-11-28; issue nlink-jp/mcp#2. The family-A pass found mac stopping only at its first registry and
+    rewriting the store without the rest.)*
+- **External commands that create or remove state are not killed half-way by a cancellation.**
+  - `podman run` / `podman rm` and the like run to their end under `context.WithoutCancel` with a bound, and what
+    they made is recorded. Killed half-way, a container is left that nothing recorded and no cleanup stops.
+  - What `exec.CommandContext` kills on a timeout or a cancellation is the local client only: the command inside
+    `podman exec` keeps running (measured). It is ended inside the container too.
+  - *(Added 2026-11-28; issue nlink-jp/mcp#2. Found by data-toolbox-mcp's pass.)*
+- **A SIGTERM past the shutdown grace can end the process mid-write.** A temp file can be left, so cleanups such
+  as `cache clear` remove those as well. *(Added 2026-11-28; issue nlink-jp/mcp#2.)*
 - Documents and comments saying "cancelled is ignored" are brought in line (brave's usage.md, CLAUDE.md, AGENTS.md
   and server.go; web-fetch's server.go).
 
@@ -144,9 +158,14 @@ returns.
   - Use `ListTools` and `CallTool`.
   - The helper lives in a `_test.go` file of the package that uses it (not shared across packages).
   - No handshake is written by hand, so organization ADR-030 §6 is not touched.
+  - A relay helper that replays JSON-RPC lines through the client does not answer notifications, ping or initialize
+    in the server's stead: a test of those would then prove nothing. The instructions are compared as the client
+    received them on opening. *(Added 2026-11-28; issue nlink-jp/mcp#2.)*
   - Examples of such wiring tests: `internal/app/app_test.go` of abuse, cert, vpn and opencti; malware's
     `integration_test.go`; brave's and web-fetch's `app_test.go`; pcap's and data-toolbox's `cmd/serve_test.go`;
     chrome-pilot's and report-studio's `cmd/root_test.go`.
+- **A signal test checks the signals registered.** The stand-in for `signal.NotifyContext` checks that SIGINT and
+  SIGTERM are among those it was given. *(Added 2026-11-28; issue nlink-jp/mcp#2.)*
 - **Add a test against the three probe clients** (ADR-030 §7).
   - Run `probe.Run` with the legacy-only, dual-era and modern-only kinds.
   - Each outcome equals `probe.Expect(kind, probe.ServerDual)`, with no violations and no warnings.
@@ -165,7 +184,8 @@ returns.
   "the standard library and nlink-jp modules written on the same rule (organization ADR-030)".
 - CHANGELOG records the modern era and the rows of §4's table that change for that repository.
 - The minor version goes up (the modern era is a feature).
-- Each repository gets an ADR (en/ja, INDEX). A repository without an ADR directory gets `docs/{en,ja}/adr/`. The
+- Each repository gets an ADR (en/ja). *(Revised 2026-11-28; issue nlink-jp/mcp#2: no repository has an ADR index,
+  so none is asked for.)* A repository without an ADR directory gets `docs/{en,ja}/adr/`. The
   number is the repository's next.
   - **What it says**: it cites this document, names its family, the differences particular to it (the items of
     §2–§5 that apply), the test changes and the defects found.
