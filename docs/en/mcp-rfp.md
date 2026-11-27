@@ -150,7 +150,7 @@ One independent pass checks, with fixed questions, that the design covers every 
 Each of these is done by its own repository as its own work, on top of this module's v0.1.0, in ADR-030 §5's order, carried by an issue on each repository:
 
 - Migrating mcp-bridge and slack-mcp-extender (each decides its era-translation policy in its own design).
-- Migrating gem-agent, lagent, shell-agent-v2.
+- Migrating gem-agent, lagent, shell-agent-v2. *(Note 2026-11-27: shell-agent-v2 was archived instead of migrated; organization ADR-030 §5 is amended accordingly.)*
 - Migrating the 32 servers (the two lookup families first). web-fetch's claim of 2025-03-26 goes away in its migration.
 - Adding ADR-030 §6's check to `check-org.sh` in `.github`.
 - Re-measuring real peers (ADR-030 §7: before the relays migrate, and before the first server migration).

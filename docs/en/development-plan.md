@@ -93,7 +93,7 @@ Each task is one or more small typed commits, with its tests in the same commit 
 After v0.1.0, each repository does its part as its own work, in ADR-030 §5's order, carried by an issue on each repository:
 
 - Migrating mcp-bridge and slack-mcp-extender (`httpwire.Tracker` and `Classify`; slack-mcp-extender also `server.Inspect` and `ShapeResult` for its added tools; each decides in its own design whether to translate eras).
-- Migrating gem-agent, lagent, shell-agent-v2 (`client.Open` and `LineConn`; `abort` is their current kill function).
+- Migrating gem-agent, lagent, shell-agent-v2 (`client.Open` and `LineConn`; `abort` is their current kill function). *(Note 2026-11-27: shell-agent-v2 was archived instead of migrated; organization ADR-030 §5 is amended accordingly.)*
 - Migrating the 32 servers (`server.ToolServer`; the two lookup families first).
 - Adding ADR-030 §6's check to `check-org.sh` (`.github`).
 - Re-measuring real peers (with `cmd/mcpprobe server`; ADR-030 §7).

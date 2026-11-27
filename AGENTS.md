@@ -3,7 +3,7 @@
 ## Summary
 
 Go library holding the MCP protocol layer for nlink-jp's MCP servers (32),
-clients (gem-agent, lagent, shell-agent-v2) and relays (mcp-bridge,
+clients (gem-agent, lagent) and relays (mcp-bridge,
 slack-mcp-extender), standard library only. Everything built on it is
 dual-era: legacy (`initialize`, 2025-11-25 / 2025-06-18 / 2024-11-05) and
 modern (per-request `_meta`, 2026-07-28). Module path: `github.com/nlink-jp/mcp`.

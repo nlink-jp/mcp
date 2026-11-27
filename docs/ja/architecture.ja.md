@@ -15,7 +15,7 @@
 | `mcp`（ルート） | 2(a) 共通 | 他のすべて、利用側 |
 | `mcp/wire` | 2(b)・2(c) の枠付け（1 行 1 メッセージ、行の長さの上限） | `server`・`client`、中継（2(b)-2 の枠付け） |
 | `mcp/server` | 2(b)-1 ツールサーバー、2(b)-2 下位層 | サーバー 32 本、中継 2 本 |
-| `mcp/client` | 2(c) クライアント | gem-agent・lagent・shell-agent-v2、mcp-bridge の `inspect` |
+| `mcp/client` | 2(c) クライアント | gem-agent・lagent、mcp-bridge の `inspect` |
 | `mcp/httpwire` | 2(d) HTTP | mcp-bridge・slack-mcp-extender（`server` も x-mcp-header の検査に使う） |
 | `mcp/probe` と `cmd/mcpprobe` | 2(e) 探り役 | 各リポのテスト、実機の測定 |
 

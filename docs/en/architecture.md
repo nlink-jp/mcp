@@ -15,7 +15,7 @@ The module `github.com/nlink-jp/mcp` has six packages. All use only the standard
 | `mcp` (root) | 2(a) common | every other package, consumers |
 | `mcp/wire` | framing for 2(b) and 2(c) (one message per line, line-length cap) | `server`, `client`, relays (the framing of 2(b)-2) |
 | `mcp/server` | 2(b)-1 tool server, 2(b)-2 lower layer | 32 servers, 2 relays |
-| `mcp/client` | 2(c) client | gem-agent, lagent, shell-agent-v2, mcp-bridge's `inspect` |
+| `mcp/client` | 2(c) client | gem-agent, lagent, mcp-bridge's `inspect` |
 | `mcp/httpwire` | 2(d) HTTP | mcp-bridge, slack-mcp-extender (`server` also uses it to check x-mcp-header marks) |
 | `mcp/probe` and `cmd/mcpprobe` | 2(e) probes | every repository's tests, measuring real peers |
 

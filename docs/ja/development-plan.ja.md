@@ -93,7 +93,7 @@
 v0.1.0 の後に、各リポが自分の作業として行う。ADR-030 §5 の順で、各リポの issue が運ぶ。
 
 - mcp-bridge・slack-mcp-extender の移行（`httpwire.Tracker`・`Classify`、slack-mcp-extender は追加ツールに `server.Inspect`・`ShapeResult`。時代の変換をするかは各設計で決める）。
-- gem-agent・lagent・shell-agent-v2 の移行（`client.Open` と `LineConn`。`abort` には今の kill の関数を渡す）。
+- gem-agent・lagent・shell-agent-v2 の移行（`client.Open` と `LineConn`。`abort` には今の kill の関数を渡す）。*（注記 2026-11-27: shell-agent-v2 は移行せずアーカイブした。組織 ADR-030 §5 もそのように改めた。）*
 - サーバー 32 本の移行（`server.ToolServer`。lookup の 2 系統を先に）。
 - `check-org.sh` への ADR-030 §6 の検査の追加（`.github`）。
 - 実機の測り直し（`cmd/mcpprobe server` を使う。ADR-030 §7）。

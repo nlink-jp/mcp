@@ -150,7 +150,7 @@ Go モジュール `github.com/nlink-jp/mcp`。パッケージの分け方・型
 次は各リポが自分の作業として行う。本モジュールの v0.1.0 が前提で、ADR-030 §5 の順に、各リポの issue で運ぶ。
 
 - mcp-bridge、slack-mcp-extender の移行（中継。時代の変換方針はそれぞれの設計で決める）。
-- gem-agent、lagent、shell-agent-v2 の移行。
+- gem-agent、lagent、shell-agent-v2 の移行。*（注記 2026-11-27: shell-agent-v2 は移行せずアーカイブした。組織 ADR-030 §5 もそのように改めた。）*
 - サーバー 32 本の移行（lookup の 2 系統を先に）。web-fetch の 2025-03-26 の名乗りはこの移行で解消する。
 - `.github` の `check-org.sh` に ADR-030 §6 の検査を足す。
 - 実機の測り直し（ADR-030 §7: 中継の移行の前と、最初のサーバー移行の前）。
