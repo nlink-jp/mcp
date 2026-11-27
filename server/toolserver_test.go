@@ -423,7 +423,47 @@ func TestOverlongLineThenValidRequest(t *testing.T) {
 	}
 }
 
-func TestServeEndsOnEOFWithinGrace(t *testing.T) {
+// Design §3.5 step 5: EOF means no more requests. The running call and the
+// queued one are answered before Serve returns — piping requests in and
+// closing gets every answer.
+func TestEOFAnswersQueuedAndRunningCalls(t *testing.T) {
+	s := newServer(t, Options{ShutdownGrace: 50 * time.Millisecond})
+	_ = s.AddTool(Tool{Name: "slow", InputSchema: objSchema}, func(ctx context.Context, r *Request) (*Result, error) {
+		time.Sleep(300 * time.Millisecond) // longer than ShutdownGrace, which EOF does not apply
+		return &Result{Content: []json.RawMessage{json.RawMessage(`{"type":"text","text":"done"}`)}}, nil
+	})
+	h := start(t, s)
+	h.send(initializeLine(`"2025-11-25"`))
+	h.next()
+	h.send(legacyCall("1", "slow", `{}`)) // running
+	h.send(legacyCall("2", "slow", `{}`)) // queued behind it (Workers=1)
+	time.Sleep(50 * time.Millisecond)
+	h.in.Close()
+	got := map[string]bool{}
+	for i := 0; i < 2; i++ {
+		a := h.next()
+		if a.Error != nil {
+			t.Fatalf("call %s: error %+v", a.ID, a.Error)
+		}
+		got[string(a.ID)] = true
+	}
+	if !got["1"] || !got["2"] {
+		t.Errorf("answered %v, want both calls", got)
+	}
+	select {
+	case err := <-h.done:
+		if err != nil {
+			t.Errorf("Serve returned %v", err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("Serve did not return after answering")
+	}
+}
+
+// After EOF, a cancelled ctx still ends the drain: the running call is
+// cancelled, nothing is written, and Serve returns within ShutdownGrace even
+// though the handler ignores its ctx.
+func TestCancelDuringTheDrainStopsIt(t *testing.T) {
 	s := newServer(t, Options{ShutdownGrace: 300 * time.Millisecond})
 	_ = s.AddTool(Tool{Name: "stubborn", InputSchema: objSchema}, func(ctx context.Context, r *Request) (*Result, error) {
 		time.Sleep(2 * time.Second) // ignores ctx
@@ -434,18 +474,75 @@ func TestServeEndsOnEOFWithinGrace(t *testing.T) {
 	h.next()
 	h.send(legacyCall("1", "stubborn", `{}`))
 	time.Sleep(50 * time.Millisecond)
-	begin := time.Now()
 	h.in.Close()
+	time.Sleep(50 * time.Millisecond) // draining now
+	begin := time.Now()
+	h.cancel()
 	select {
 	case err := <-h.done:
 		if err != nil {
 			t.Errorf("Serve returned %v", err)
 		}
 		if d := time.Since(begin); d > time.Second {
-			t.Errorf("Serve took %v", d)
+			t.Errorf("Serve took %v after the cancel", d)
 		}
 	case <-time.After(3 * time.Second):
 		t.Fatal("Serve did not return")
+	}
+	h.none(100 * time.Millisecond)
+}
+
+// A write failing during the drain ends it with the write error.
+func TestWriteFailureDuringTheDrainEndsIt(t *testing.T) {
+	s := newServer(t, Options{ShutdownGrace: 100 * time.Millisecond})
+	release := make(chan struct{})
+	_ = s.AddTool(Tool{Name: "late", InputSchema: objSchema}, func(ctx context.Context, r *Request) (*Result, error) {
+		<-release
+		return &Result{}, nil
+	})
+	inR, inW := io.Pipe()
+	out := &failAfter{n: 1} // the initialize answer is written, then writes fail
+	done := make(chan error, 1)
+	go func() { done <- s.Serve(context.Background(), inR, out) }()
+	_, _ = io.WriteString(inW, initializeLine(`"2025-11-25"`)+"\n")
+	_, _ = io.WriteString(inW, legacyCall("1", "late", `{}`)+"\n")
+	time.Sleep(50 * time.Millisecond)
+	_ = inW.Close()
+	close(release)
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Error("Serve returned nil after a failed write")
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("Serve did not return")
+	}
+}
+
+// failAfter accepts n writes, then fails.
+type failAfter struct {
+	mu sync.Mutex
+	n  int
+}
+
+func (f *failAfter) Write(p []byte) (int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.n <= 0 {
+		return 0, errors.New("broken pipe")
+	}
+	f.n--
+	return len(p), nil
+}
+
+func TestServeRefusesNilStreams(t *testing.T) {
+	s := newServer(t, Options{})
+	if err := s.Serve(context.Background(), nil, io.Discard); err == nil {
+		t.Error("Serve accepted a nil in")
+	}
+	s2 := newServer(t, Options{})
+	if err := s2.Serve(context.Background(), strings.NewReader(""), nil); err == nil {
+		t.Error("Serve accepted a nil out")
 	}
 }
 

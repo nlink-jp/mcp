@@ -53,7 +53,7 @@ type Options struct {
 	MaxLine       int           // default 16 MiB
 	Workers       int           // default 1, at most 64
 	QueueDepth    int           // default 16
-	ShutdownGrace time.Duration // default 5s
+	ShutdownGrace time.Duration // default 5s; only after ctx cancellation or a failed write, not at EOF
 	Logger        *slog.Logger
 }
 
@@ -186,14 +186,24 @@ type serve struct {
 	waiting  []*job          // queued, not yet started; at most QueueDepth
 	jobs     map[string]*job // queued or running, by id
 	stopping bool
+	// draining: stdin reached EOF; the workers run the queue empty and end,
+	// and results are still written (design §3.5 step 5).
+	draining bool
 	writeErr error
 }
 
 // Serve reads requests from in and writes answers to out until in reaches
-// EOF, ctx is cancelled, or a write fails (design §3.5). It returns nil for
+// EOF, ctx is cancelled, or a write fails (design §3.5). At EOF no more
+// requests will come: the queued and running calls are answered before Serve
+// returns. On cancellation or a failed write they are cancelled and not
+// answered, and Serve waits up to ShutdownGrace for them. It returns nil for
 // EOF and cancellation, and the write error otherwise. A read blocked on in
-// cannot be interrupted; it ends when in is closed.
+// cannot be interrupted; it ends when in is closed. A nil in or out is an
+// error.
 func (s *ToolServer) Serve(ctx context.Context, in io.Reader, out io.Writer) error {
+	if in == nil || out == nil {
+		return errors.New("server: Serve needs both streams")
+	}
 	s.mu.Lock()
 	if s.served {
 		s.mu.Unlock()
@@ -256,6 +266,30 @@ loop:
 		}
 	}
 
+	done := make(chan struct{})
+	go func() {
+		workers.Wait()
+		close(done)
+	}()
+
+	// EOF: no more requests. Run the queue empty and answer everything that
+	// arrived. A cancelled ctx or a failed write (write cancels sctx) moves to
+	// the shutdown below. The wait has no bound of its own: the client bounds
+	// it by terminating the process (design §3.5 step 5).
+	if sctx.Err() == nil && !sv.failed() {
+		sv.mu.Lock()
+		sv.draining = true
+		sv.cond.Broadcast()
+		sv.mu.Unlock()
+		select {
+		case <-done:
+			sv.mu.Lock()
+			defer sv.mu.Unlock()
+			return sv.writeErr
+		case <-sctx.Done():
+		}
+	}
+
 	// Shutdown: stop writing, drop the queue, cancel running handlers, wait
 	// up to ShutdownGrace for them.
 	sv.mu.Lock()
@@ -267,11 +301,6 @@ loop:
 	sv.cond.Broadcast()
 	sv.mu.Unlock()
 	cancel()
-	done := make(chan struct{})
-	go func() {
-		workers.Wait()
-		close(done)
-	}()
 	timer := time.NewTimer(s.opts.ShutdownGrace)
 	defer timer.Stop()
 	select {
@@ -449,10 +478,11 @@ func (sv *serve) cancelRequest(in Incoming) {
 func (sv *serve) work() {
 	for {
 		sv.mu.Lock()
-		for len(sv.waiting) == 0 && !sv.stopping {
+		for len(sv.waiting) == 0 && !sv.stopping && !sv.draining {
 			sv.cond.Wait()
 		}
-		if sv.stopping {
+		if sv.stopping || len(sv.waiting) == 0 {
+			// Stopping, or draining with the queue empty.
 			sv.mu.Unlock()
 			return
 		}
