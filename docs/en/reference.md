@@ -267,8 +267,10 @@ handler, any call after `Serve`.
 Serves until in ends, ctx is cancelled or a write fails (nil for the first
 two, the write error otherwise). `tools/list` in registration order;
 `tools/call` queued for the workers, -32603 "server busy" when the queue is
-full; an unknown tool -32602; a cancelled call writes nothing; shutdown waits
-up to `ShutdownGrace`. Call once.
+full; an unknown tool -32602; a cancelled call writes nothing. At EOF of in,
+the queued and running calls are answered before it returns; on ctx
+cancellation or a failed write they are cancelled and not answered, waiting up
+to `ShutdownGrace`. A nil in or out is an error. Call once.
 
 ## Package `github.com/nlink-jp/mcp/client`
 

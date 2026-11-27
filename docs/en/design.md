@@ -243,8 +243,11 @@ func (s *ToolServer) Serve(ctx context.Context, in io.Reader, out io.Writer) err
    - On return, if the request has not been cancelled, the result is written in the §3.4 shape.
    - An `error` or a panic writes `-32603` "internal error"; the panic value goes to the log only.
    - A nil `Result`, or a nil `Content`, is written as `content: []`.
-5. Shutdown: on stdin EOF, `ctx` cancellation or a failed write, reading stops. Queued requests are discarded and running handlers have their contexts cancelled. `Serve` waits up to `ShutdownGrace` for them to return, and writes none of their results (spec Cancellation: nothing is sent for a cancelled request). It returns nil for EOF and ctx cancellation, and the write error for a failed write.
-6. All writes go through one `wire.Writer`; each message is one `Write`.
+5. There are two ways to end. *(Amended 2026-11-27. Earlier, EOF was treated like a cancellation and the queue and running results were discarded, so piping requests in and closing gave no answers, in use and in e2e; the 32 in-house servers before the migration answered every request they had received before ending.)*
+   - **stdin reaches EOF** (a read error likewise): taken to mean no more requests will come. Queued and running requests run to the end and their results are written before `Serve` returns. There is no bound on the wait (it waits for the handlers to return; a failed write or a cancelled ctx moves to the next case). It returns nil.
+   - **`ctx` is cancelled, or a write fails**: reading and writing stop. Queued requests are discarded, running handlers have their contexts cancelled, and `Serve` waits up to `ShutdownGrace` for them to return, writing none of their results (spec Cancellation: nothing is sent for a cancelled request). It returns nil for ctx cancellation and the write error for a failed write.
+6. A nil `in` or `out` makes `Serve` return an error before starting anything.
+7. All writes go through one `wire.Writer`; each message is one `Write`.
 
 **Never written**: requests (sampling, roots, elicitation), `notifications/message`, `notifications/progress`, `list_changed`.
 
@@ -256,7 +259,8 @@ func (s *ToolServer) Serve(ctx context.Context, in io.Reader, out io.Writer) err
 - An unknown tool is `-32602` (spec Tools §Error Handling); a handler error and a panic are `-32603`.
 - Cancellation: a queued request is removed and nothing is written; a running request's context is cancelled and its result is not written (spec Cancellation). A cancellation racing a just-finished answer never produces two answers.
 - With `Workers=4` under `-race`, writes never interleave within a line.
-- `Serve` returns within `ShutdownGrace` after EOF, and after `ShutdownGrace` even when a handler ignores its ctx.
+- After EOF, queued and running requests are answered before `Serve` returns (piping requests in and closing). On ctx cancellation no result is written, and `Serve` returns after `ShutdownGrace` even when a handler ignores its ctx. A write failing after EOF discards the rest and returns.
+- A nil `in` or `out` is an error.
 - A valid request after an over-long line is answered.
 - With the queue full, `-32603` is returned and `ping` is still answered.
 - The three probe clients against it (§6.4, `Expect`; done in Phase 3).

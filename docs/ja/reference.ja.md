@@ -201,7 +201,7 @@ ToolServer を作ります。info と opts を検査します。
 
 ### `(*ToolServer) Serve(ctx context.Context, in io.Reader, out io.Writer) error`
 
-in が終わる、ctx が取り消される、書き込みが失敗する、のどれかまで答えます（前の 2 つは nil、最後は書き込みのエラー）。`tools/list` は登録順。`tools/call` は作業者の列に積み、列が一杯なら -32603「server busy」。知らないツールは -32602。取り消した呼び出しには何も書きません。終了は `ShutdownGrace` まで待ちます。呼ぶのは 1 回だけです。
+in が終わる、ctx が取り消される、書き込みが失敗する、のどれかまで答えます（前の 2 つは nil、最後は書き込みのエラー）。`tools/list` は登録順。`tools/call` は作業者の列に積み、列が一杯なら -32603「server busy」。知らないツールは -32602。取り消した呼び出しには何も書きません。in が EOF になったら、列の呼び出しと実行中の呼び出しに答えてから戻ります。ctx の取り消しか書き込みの失敗では、それらを取り消して答えず、`ShutdownGrace` まで待ちます。in か out が nil ならエラーです。呼ぶのは 1 回だけです。
 
 ## Package `github.com/nlink-jp/mcp/client`
 

@@ -243,8 +243,11 @@ func (s *ToolServer) Serve(ctx context.Context, in io.Reader, out io.Writer) err
    - 戻ったら、その要求がまだ取り消されていなければ、結果を §3.4 の形にして書く。
    - `error` が返れば、または panic したら、`-32603`「internal error」を書く。panic の値はログにだけ出す。
    - `Result` が nil、または `Content` が nil なら、`content: []` として書く。
-5. 終わり方: stdin が EOF になる、`ctx` が取り消される、または書き込みが失敗すると、読み取りを止める。列に残ったものは捨て、実行中のハンドラの context を取り消す。`ShutdownGrace` まで戻りを待つ。その間に戻った結果も書かない（仕様 Cancellation: 取り消した要求には送らない）。EOF と ctx の取り消しでは nil を、書き込みの失敗ではそのエラーを返す。
-6. 書き込みは `wire.Writer` 1 つで直列にする。1 メッセージは 1 回の `Write` で書く。
+5. 終わり方は 2 通りある。*（2026-11-27 改め。以前は EOF も取り消しと同じに扱い、列と実行中の結果を捨てていた。それではパイプで要求を流し込む使い方と e2e に答えが返らない。移行前の自前のサーバ 32 本は、届いた要求にはすべて答えてから終わっていた。）*
+   - **stdin が EOF になる**（読み取りのエラーも同じ）: もう要求は来ない、という意味に取る。列に残った要求も実行中の要求も最後まで動かし、その結果を書いてから戻る。待つ長さに上限は置かない（ハンドラの戻りを待つ。書き込みに失敗するか ctx が取り消されたら、次の項に移る）。nil を返す。
+   - **`ctx` が取り消される、または書き込みが失敗する**: 読み取りと書き込みを止める。列に残ったものは捨て、実行中のハンドラの context を取り消し、`ShutdownGrace` まで戻りを待つ。その間に戻った結果も書かない（仕様 Cancellation: 取り消した要求には送らない）。ctx の取り消しでは nil を、書き込みの失敗ではそのエラーを返す。
+6. `in` または `out` が nil なら、何も始めずにエラーを返す。
+7. 書き込みは `wire.Writer` 1 つで直列にする。1 メッセージは 1 回の `Write` で書く。
 
 **書かないもの**: 要求（sampling・roots・elicitation）、`notifications/message`、`notifications/progress`、`list_changed`。
 
@@ -256,7 +259,8 @@ func (s *ToolServer) Serve(ctx context.Context, in io.Reader, out io.Writer) err
 - 未知のツールは `-32602`（仕様 Tools §Error Handling）。ハンドラの error と panic は `-32603`。
 - 取り消し: 列の中の要求が外れて何も書かれない。実行中の要求の context が取り消され、結果が書かれない（仕様 Cancellation）。取り消しの後に届いた、終わったばかりの応答とぶつかる競合も、二重には書かれない。
 - `Workers=4` で `-race` をかけ、書き込みが行の途中で混ざらないこと。
-- EOF で `ShutdownGrace` の内に戻ること。ctx を無視するハンドラがあっても、`Serve` は `ShutdownGrace` の後に戻ること。
+- EOF の後も、列の要求と実行中の要求に答えてから戻ること（パイプで流し込んで閉じる使い方）。ctx の取り消しでは結果を書かず、ctx を無視するハンドラがあっても `ShutdownGrace` の後に戻ること。EOF の後で書き込みが失敗したら、残りを捨てて戻ること。
+- `in` と `out` が nil ならエラーを返すこと。
 - 長すぎる行の後の正しい要求に答えること。
 - 列が一杯のとき `-32603` が返り、その間も `ping` に答えること。
 - 探り役 3 種のクライアントとの組み合わせ（§6.4 の `Expect`。Phase 3 で行う）。
