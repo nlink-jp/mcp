@@ -4,6 +4,28 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project adheres
 to [Semantic Versioning](https://semver.org/).
 
+## [0.2.0] - 2026-11-27
+
+### Added
+
+- `wire.NewEndingReader`: a capped line reader whose reading ends at an
+  over-long line — `Next` returns `ErrLineTooLong` as soon as a line passes
+  the cap, without reading the rest, and for good after that (design §3.1).
+
+### Fixed
+
+- The client's `LineConn` reads with `NewEndingReader`. With the reader that
+  skips an over-long line, a server writing without ever writing a newline
+  kept `Done` open and the reader discarding until a newline came; the
+  `Client` ends the connection on an over-long line anyway (design §4.1).
+  Found by the pre-release review of gem-agent's migration (its ADR-0126).
+  Servers and relays keep `NewReader`.
+
+### Documentation
+
+- shell-agent-v2 was archived instead of migrated; the consumer lists name
+  gem-agent and lagent only.
+
 ## [0.1.0] - 2026-11-27
 
 ### Added
