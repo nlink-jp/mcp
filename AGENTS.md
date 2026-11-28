@@ -31,7 +31,8 @@ go test -run '^$' -fuzz FuzzInspect -fuzztime 60s ./server   # a longer fuzz run
 mcp/
 ├── doc.go, mcp.go         # versions, Era, _meta keys, Implementation
 ├── errors.go              # Error, the JSON-RPC and MCP codes, IsModernErrorCode
-├── module_test.go         # TestTheModuleRequiresNothing
+├── module_test.go         # TestTheModuleRequiresNothing, TestOnlyTheEncoderWritesJSON (syntax tree)
+├── internal/jsonw/        # the one encoder for output: json.Marshal without HTML escaping (design §1)
 ├── integration_test.go    # ToolServer ⇄ Client over io.Pipe, modern and legacy
 ├── wire/                  # capped line Reader, one-Write-per-line Writer
 ├── server/
@@ -46,7 +47,7 @@ mcp/
 │   ├── encode.go          # EncodeValue (Base64 sentinel), ParamValue
 │   ├── marks.go           # ValidateMarks: walk schema keywords, check each x-mcp-header
 │   ├── headers.go         # RequestHeaders: standard headers, Mcp-Param-*
-│   ├── tracker.go         # Tracker: pending ids, legacy version, marks, tools/list filter
+│   ├── tracker.go         # Tracker: pending ids, legacy version, marks, tools/list filter, IsEraProbe
 │   └── classify.go        # Classify: deliver / accepted / stream / synthesized / drop
 ├── probe/                 # probe servers and clients; imports nothing of the module
 ├── cmd/mcpprobe/          # the probes as a command (go run; dist/ via make build)
@@ -57,6 +58,10 @@ mcp/
 
 ## Gotchas
 
+- **Write JSON with `internal/jsonw.Marshal`, never `json.Marshal`.** The
+  latter escapes `<` `>` `&` even inside a `json.RawMessage`, so a received id
+  would not go back as it came (design §1). `TestOnlyTheEncoderWritesJSON`
+  refuses it in client, server, httpwire and wire.
 - **The design is the contract.** Each rule in the code names its section of
   `docs/ja/design.ja.md`; change the design first (ADR-029 §3).
 - **`go 1.23`, no `require`, no API newer than 1.23** (e.g. no
