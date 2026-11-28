@@ -10,6 +10,7 @@ The names are the design's names. If the implementation changes one, this docume
 ## 1. Common conventions
 
 - **JSON**: `encoding/json`. Received values travel as `json.RawMessage` and are decoded into types only where their meaning is read. Everything is compacted (`json.Compact`) before it is written, so one message is always one line.
+- **The encoder for output** *(added 2026-11-28)*: messages are written with one encoder that does not escape HTML characters (`<`, `>`, `&`), `internal/jsonw`. `json.Marshal` rewrites them as `\u003c` and the like even inside a `json.RawMessage`, so a received id or an upstream's tool description did not go back as the bytes that arrived (measured: the id `"a<b&c"` came back as `"a\u003cb\u0026c"`). Non-test code of `client`, `server`, `httpwire` and `wire` does not call `json.Marshal`; an architecture test checks it (`probe` is excluded: it is written from the specification text on its own). The bytes written are the bytes received, except for compacted whitespace and the member order of a rebuilt object.
 - **id**: a received `id` is returned as the raw JSON it arrived as. Ids are compared as their `json.Compact` strings. A `null` id, or one that is neither a string nor an integer (a fraction, a boolean, an object), is invalid (spec Messages: string or integer, MUST NOT be null).
 - **Message bounds**: when an error message includes a value received from the peer (a method name, a version, a tool name), the value is cut at 128 bytes and control characters become `?`. Argument values are never included.
 - **Logging**: `Options.Logger *slog.Logger`; nil writes nothing. Logs carry method names, ids, sizes and causes only, never argument or result content.
@@ -516,7 +517,10 @@ func Classify(id json.RawMessage, status int, contentType string, body []byte) O
 
 With a legacy upstream, `Open` then falls back by the same rule as on stdio.
 
-**Tests**: every row; `<` and `&` stay as they are in a body whose id was rewritten and in a synthesized error; the compatibility matrix's HTTP row ("the modern request returns a 4xx without a recognized modern error body, and the client falls back") checked by joining `Classify` and `client.Open`.
+- When the given `id` is not valid JSON, the synthesized error carries a `null` id *(added 2026-11-28; the body used to be empty)*.
+- **Accepted residual**: a body whose id is rewritten keeps only the last of duplicate keys. JSON (RFC 8259) does not expect duplicate keys, and no harm was found.
+
+**Tests**: every row; `<` and `&` stay as they are in a body whose id was rewritten and in a synthesized error; an unreadable id makes an error with a `null` id; the compatibility matrix's HTTP row ("the modern request returns a 4xx without a recognized modern error body, and the client falls back") checked by joining `Classify` and `client.Open`.
 
 ## 6. `probe` and `cmd/mcpprobe`
 
