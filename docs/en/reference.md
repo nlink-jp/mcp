@@ -469,7 +469,9 @@ for logs only).
 202 or an empty 2xx is Accepted; SSE is Stream; JSON is Deliver. A non-2xx
 JSON-RPC error body is Deliver with its id set to `id` (no other value changes;
 whitespace and member order may; HTML characters are not escaped); anything else is a
-synthesized -32603 (so a dual-era client falls back). A failed notification
+synthesized -32603 (so a dual-era client falls back). When `id` is not valid
+JSON, a synthesized error carries a `null` id, and a delivered error body is
+the upstream's as it came (with the upstream's id). A failed notification
 POST is Drop.
 
 ## Package `github.com/nlink-jp/mcp/probe`

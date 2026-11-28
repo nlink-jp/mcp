@@ -1,6 +1,6 @@
 // Package jsonw is the module's one JSON encoder for what it writes (design
 // §1). It is json.Marshal without HTML escaping: json.Marshal writes < > & as
-// < and the like, even inside a json.RawMessage, so a received id or an
+// \u003c and the like, even inside a json.RawMessage, so a received id or an
 // upstream's text would not go back as the bytes that arrived.
 package jsonw
 
