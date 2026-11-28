@@ -93,6 +93,19 @@ func TestClassifyKeepsHTMLCharacters(t *testing.T) {
 	}
 }
 
+// Design §5.5: an id that is not JSON makes an error with a null id, not an
+// empty body.
+func TestClassifyUnreadableIDBecomesNull(t *testing.T) {
+	o := Classify(json.RawMessage(`{bad`), 502, "text/plain", []byte("x"))
+	var m struct {
+		ID    json.RawMessage
+		Error struct{ Code int }
+	}
+	if o.Kind != Synthesized || json.Unmarshal(o.Body, &m) != nil || string(m.ID) != "null" || m.Error.Code != -32603 {
+		t.Errorf("got %v %s", o.Kind, o.Body)
+	}
+}
+
 func TestClassifySnippetIsBounded(t *testing.T) {
 	o := Classify(json.RawMessage(`1`), 502, "text/plain", []byte(strings.Repeat("é", 500)))
 	var m struct{ Error struct{ Message string } }

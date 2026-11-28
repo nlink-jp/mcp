@@ -101,7 +101,7 @@ func isModernCode(code int) bool { return code == -32020 || code == -32021 || co
 // synthesize builds a JSON-RPC error with a code that is not a recognized
 // modern error, so a dual-era client falls back.
 func synthesize(id json.RawMessage, message string) []byte {
-	b, _ := jsonw.Marshal(struct {
+	b, err := jsonw.Marshal(struct {
 		JSONRPC string          `json:"jsonrpc"`
 		ID      json.RawMessage `json:"id"`
 		Error   struct {
@@ -112,6 +112,11 @@ func synthesize(id json.RawMessage, message string) []byte {
 		Code    int    `json:"code"`
 		Message string `json:"message"`
 	}{codeInternalError, message}})
+	if err != nil && string(id) != "null" {
+		// An id that is not JSON: answer with a null id rather than nothing
+		// (design §5.5).
+		return synthesize(json.RawMessage("null"), message)
+	}
 	return b
 }
 
