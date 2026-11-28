@@ -213,7 +213,7 @@ type Handler func(ctx context.Context, req *Request) (*Result, error)
 type Options struct {
     MaxLine       int           // default 16 MiB
     Workers       int           // default 1, at most 64
-    QueueDepth    int           // default 16
+    QueueDepth    int           // default 256 (changed 2026-11-28 from 16: all 32 migrated servers overrode it with 256)
     ShutdownGrace time.Duration // default 5s; applies only after ctx cancellation or a failed write (not at EOF)
     Logger        *slog.Logger
 }
@@ -466,6 +466,7 @@ func NewTracker() *Tracker
 func (t *Tracker) Outgoing(body []byte) (http.Header, error)
 func (t *Tracker) Incoming(body []byte) (out []byte, rejected []Rejection, err error)
 func (t *Tracker) LegacyVersion() string
+func (t *Tracker) IsEraProbe(id json.RawMessage) bool
 ```
 
 - **`Outgoing`**: for a request, remembers its id, its method, whether it is modern, and whether it had a `cursor`; then returns `RequestHeaders(body, t.legacyVersion, t)`.
@@ -477,9 +478,10 @@ func (t *Tracker) LegacyVersion() string
     - Keys other than `tools` are kept as their original raw values when the result is rebuilt.
     - At most 5000 tools are remembered in all. Tools past that are removed from `tools` and returned as `Rejection`s with the reason "limit": passing them unchecked would break the spec's MUSTs (drop invalid definitions; mirror marked values).
   - A legacy `tools/list` result → untouched (today's behaviour; the HTTP client MUST is a 2026-07-28 rule).
+- **`IsEraProbe`** *(added 2026-11-28, ADR-031 §4)*: true when the remembered request with this id is `server/discover` (the modern probe); false for any other request and for an id not remembered. It removes nothing, so it is called before `Incoming`. It lets a relay log that a legacy upstream refused the probe without reading the method itself.
 - Safe for concurrent use.
 
-**Tests**: the version is learned from an `initialize` round trip; tools with invalid marks are removed while other tools and other keys stay; marks accumulate over pages and are replaced on a first page; `pending` evicts the oldest at its cap; `-race`.
+**Tests**: `IsEraProbe` is true for the probe's id and false for another request, an unknown id, and after `Incoming` removed it; the version is learned from an `initialize` round trip; tools with invalid marks are removed while other tools and other keys stay; marks accumulate over pages and are replaced on a first page; `pending` evicts the oldest at its cap; `-race`.
 
 ### 5.5 `Classify`
 
@@ -501,6 +503,7 @@ func Classify(id json.RawMessage, status int, contentType string, body []byte) O
 
 - The content type is parsed with `mime.ParseMediaType` and only the type is compared (parameters such as `; charset=utf-8` are ignored). An unparsable one counts as "any other type".
 - When a non-2xx error body's `id` is absent, `null`, or different from the given `id`, it is rewritten to the given `id`. Legacy servers can answer a request without a session with a `400` whose `id` is `null`; delivered as is, the client's request would stay unanswered (knowledge "a relay never leaves a client request unanswered"; spec Messages: an error response carries the same id).
+- Rewriting the id changes no other member's value: it is written with an encoder that does not escape HTML characters (`<`, `>`, `&`) *(changed 2026-11-28: `json.Marshal` rewrote them as `\u003c` and the like, changing the bytes of the upstream's message)*. The order of members may change (the values do not). Synthesized errors use the same encoder.
 - Synthesized errors use `-32603`: it is not a recognized modern error, so a dual-era client falls back to legacy (spec streamable-http §Backward Compatibility: empty or not a recognized modern error → fall back).
 - An upstream `404` with `-32601` is delivered as is. `Modern` is for the relay's logs and does not change the delivered body.
 
@@ -513,7 +516,7 @@ func Classify(id json.RawMessage, status int, contentType string, body []byte) O
 
 With a legacy upstream, `Open` then falls back by the same rule as on stdio.
 
-**Tests**: every row; the compatibility matrix's HTTP row ("the modern request returns a 4xx without a recognized modern error body, and the client falls back") checked by joining `Classify` and `client.Open`.
+**Tests**: every row; `<` and `&` stay as they are in a body whose id was rewritten and in a synthesized error; the compatibility matrix's HTTP row ("the modern request returns a 4xx without a recognized modern error body, and the client falls back") checked by joining `Classify` and `client.Open`.
 
 ## 6. `probe` and `cmd/mcpprobe`
 

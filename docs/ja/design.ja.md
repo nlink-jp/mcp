@@ -213,7 +213,7 @@ type Handler func(ctx context.Context, req *Request) (*Result, error)
 type Options struct {
     MaxLine       int           // 既定 16 MiB
     Workers       int           // 既定 1、上限 64
-    QueueDepth    int           // 既定 16
+    QueueDepth    int           // 既定 256（2026-11-28 改め。以前は 16。移行したサーバ 32 本がすべて 256 に上書きしていた）
     ShutdownGrace time.Duration // 既定 5s。ctx の取り消しと書き込みの失敗の後だけに効く（EOF には効かない）
     Logger        *slog.Logger
 }
@@ -466,6 +466,7 @@ func NewTracker() *Tracker
 func (t *Tracker) Outgoing(body []byte) (http.Header, error)
 func (t *Tracker) Incoming(body []byte) (out []byte, rejected []Rejection, err error)
 func (t *Tracker) LegacyVersion() string
+func (t *Tracker) IsEraProbe(id json.RawMessage) bool
 ```
 
 - **`Outgoing`**: 要求なら、その id と method と「新方式か」「`cursor` があったか」を覚える。そのうえで `RequestHeaders(body, t.legacyVersion, t)` を返す。
@@ -477,9 +478,10 @@ func (t *Tracker) LegacyVersion() string
     - `tools` 以外のキーは、元の生の値のまま残して組み直す。
     - 覚えるツールは、合わせて 5000 までとする。超えた分のツールは `tools` から除き、理由「limit」の `Rejection` として返す。印を確かめずに通すと、仕様の MUST（不正な定義は除く・印の値は写す）を守れないからである。
   - 旧方式の `tools/list` の結果 → 手を入れない（今の動きを変えない。HTTP のクライアントの MUST は 2026-07-28 の規則である）。
+- **`IsEraProbe`** *（2026-11-28 足す。ADR-031 §4）*: 覚えている id の要求が `server/discover`（新方式の探り）なら true。それ以外、覚えていない id なら false。覚えた内容は外さないので、`Incoming` より前に呼ぶ。中継が、旧方式の上流が探りを断ったことを、method を自分で読まずにログに書けるようにする。
 - 複数のゴルーチンから呼べる。
 
-**テスト**: `initialize` の往復で版を覚えること。印の不正なツールが除かれ、他のツールと他のキーが残ること。ページングで印が積み重なり、最初のページで入れ替わること。`pending` が上限で古いものから捨てられること。`-race`。
+**テスト**: `IsEraProbe` が探りの id で true、ほかの要求・覚えていない id・`Incoming` で外した後で false になること。`initialize` の往復で版を覚えること。印の不正なツールが除かれ、他のツールと他のキーが残ること。ページングで印が積み重なり、最初のページで入れ替わること。`pending` が上限で古いものから捨てられること。`-race`。
 
 ### 5.5 `Classify`
 
@@ -501,6 +503,7 @@ func Classify(id json.RawMessage, status int, contentType string, body []byte) O
 
 - 種類（content type）は `mime.ParseMediaType` で読み、型だけを比べる（`; charset=utf-8` などの引数は問わない）。読めなければ「それ以外の種類」とする。
 - 2xx 以外で届けるエラーの本文の `id` が、無い・`null`・渡された `id` と違うときは、渡された `id` に書き換える。旧方式のサーバーは、セッションの無い要求に `id: null` の `400` を返すことがある。そのまま届けると、クライアントの要求は応えられないまま残る（knowledge「中継はクライアントの要求を未応答で放置しない」、仕様 Messages: エラー応答は同じ id を持つ）。
+- id を書き換えるときは、ほかのメンバーの値を変えない。HTML の文字（`<`・`>`・`&`）を逃がさないエンコーダで書く *（2026-11-28 改め。`json.Marshal` は `\u003c` などに書き換え、上流の文言のバイトが変わっていた）*。メンバーの順は変わりうる（値は同じ）。作るエラーも同じエンコーダで書く。
 - 作るエラーは `-32603` にする。新方式のエラーと認められないので、両対応のクライアントは旧方式に戻る（仕様 streamable-http §Backward Compatibility: empty or not a recognized modern error → fall back）。
 - 上流の `-32601` を伴う `404` は、そのまま届ける。`Modern` は中継のログのための値で、届ける本文を変えない。
 
@@ -513,7 +516,7 @@ func Classify(id json.RawMessage, status int, contentType string, body []byte) O
 
 こうすれば、上流が旧方式なら、`Open` は stdio と同じ規則で旧方式に戻る。
 
-**テスト**: 表の各行。仕様の互換性表の HTTP の行（「旧方式の上流は、認められる新方式のエラーを伴わない 4xx を返す」）を、`Classify` と `client.Open` をつないで確かめる。
+**テスト**: 表の各行。id を書き換えた本文と作ったエラーで、`<`・`&` がそのまま残ること。仕様の互換性表の HTTP の行（「旧方式の上流は、認められる新方式のエラーを伴わない 4xx を返す」）を、`Classify` と `client.Open` をつないで確かめる。
 
 ## 6. `probe` と `cmd/mcpprobe`
 
