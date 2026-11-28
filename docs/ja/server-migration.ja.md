@@ -124,7 +124,7 @@
   - `ListTools` と `CallTool` を使う。
   - ヘルパは、それを使うパッケージの `_test.go` に置く（パッケージをまたいで共有しない）。
   - 握手を手で書かないので、組織 ADR-030 §6 に触れない。
-  - JSON-RPC の行をクライアントで再生する中継のヘルパは、通知・ping・initialize を、サーバに代わって答えない。答えると、それを確かめる試験が何も確かめない。開いたときの instructions は、クライアントが受け取った値を比べる。*（2026-11-28 追加。issue nlink-jp/mcp#2。）*
+  - JSON-RPC の行をクライアントで再生する中継のヘルパは、通知と ping を、サーバに代わって答えない（受け取ったら試験を落とす）。答えると、それを確かめる試験が何も確かめない。initialize の行には、クライアントが開いたときに受け取った値（版・serverInfo・instructions）だけで答え、値を自分で作らない。開いたときの instructions は、クライアントが受け取った値を比べる。*（2026-11-28 追加・同日改訂。issue nlink-jp/mcp#2。）*
   - 該当する配線の試験の例: abuse・cert・vpn・opencti の `internal/app/app_test.go`、malware の `integration_test.go`、brave・web-fetch の `app_test.go`、pcap・data-toolbox の `cmd/serve_test.go`、chrome-pilot・report-studio の `cmd/root_test.go`。
 - **シグナルの試験は、登録したシグナルまで確かめる。** `signal.NotifyContext` の代役は、受け取ったシグナルの一覧に SIGINT と SIGTERM があることを確かめる。*（2026-11-28 追加。issue nlink-jp/mcp#2。）*
 - **探りのクライアント 3 種を当てる試験を足す**（ADR-030 §7）。

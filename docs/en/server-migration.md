@@ -158,9 +158,11 @@ returns.
   - Use `ListTools` and `CallTool`.
   - The helper lives in a `_test.go` file of the package that uses it (not shared across packages).
   - No handshake is written by hand, so organization ADR-030 §6 is not touched.
-  - A relay helper that replays JSON-RPC lines through the client does not answer notifications, ping or initialize
-    in the server's stead: a test of those would then prove nothing. The instructions are compared as the client
-    received them on opening. *(Added 2026-11-28; issue nlink-jp/mcp#2.)*
+  - A relay helper that replays JSON-RPC lines through the client does not answer notifications or ping in the
+    server's stead (it fails the test on one): a test of those would then prove nothing. An initialize line is
+    answered only with what the client received on opening (version, serverInfo, instructions), never with values
+    the helper makes up. The instructions are compared as the client received them on opening. *(Added
+    2026-11-28, revised the same day; issue nlink-jp/mcp#2.)*
   - Examples of such wiring tests: `internal/app/app_test.go` of abuse, cert, vpn and opencti; malware's
     `integration_test.go`; brave's and web-fetch's `app_test.go`; pcap's and data-toolbox's `cmd/serve_test.go`;
     chrome-pilot's and report-studio's `cmd/root_test.go`.
