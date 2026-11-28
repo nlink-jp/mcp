@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/nlink-jp/mcp"
+	"github.com/nlink-jp/mcp/internal/jsonw"
 )
 
 // Errors a Client returns besides ErrNotSent, *mcp.Error and context errors.
@@ -276,7 +277,7 @@ func (c *Client) initialize(ctx context.Context) error {
 	c.eraKnown, c.era, c.version = true, mcp.EraLegacy, version
 	c.server, c.instructions, c.caps = r.ServerInfo, r.Instructions, r.Capabilities
 	c.mu.Unlock()
-	note, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "method": "notifications/initialized"})
+	note, _ := jsonw.Marshal(map[string]any{"jsonrpc": "2.0", "method": "notifications/initialized"})
 	if err := c.conn.Send(ctx, note); err != nil {
 		return fmt.Errorf("mcp: notifications/initialized: %w", err)
 	}
@@ -330,7 +331,7 @@ func (c *Client) call(ctx context.Context, method string, params map[string]any,
 		c.mu.Unlock()
 	}
 
-	msg, err := json.Marshal(struct {
+	msg, err := jsonw.Marshal(struct {
 		JSONRPC string         `json:"jsonrpc"`
 		ID      int64          `json:"id"`
 		Method  string         `json:"method"`
@@ -376,7 +377,7 @@ func (c *Client) sendCancelled(id int64, cause error) {
 	if errors.Is(cause, context.DeadlineExceeded) {
 		reason = "timeout"
 	}
-	note, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "method": "notifications/cancelled",
+	note, _ := jsonw.Marshal(map[string]any{"jsonrpc": "2.0", "method": "notifications/cancelled",
 		"params": map[string]any{"requestId": id, "reason": reason}})
 	cctx, cancel := context.WithTimeout(context.Background(), c.opts.CancelTimeout)
 	defer cancel()
@@ -456,9 +457,9 @@ func (c *Client) peerRequest(method string, id json.RawMessage) {
 	}
 	var msg []byte
 	if method == "ping" {
-		msg, _ = json.Marshal(map[string]any{"jsonrpc": "2.0", "id": id, "result": map[string]any{}})
+		msg, _ = jsonw.Marshal(map[string]any{"jsonrpc": "2.0", "id": id, "result": map[string]any{}})
 	} else {
-		msg, _ = json.Marshal(map[string]any{"jsonrpc": "2.0", "id": id,
+		msg, _ = jsonw.Marshal(map[string]any{"jsonrpc": "2.0", "id": id,
 			"error": &mcp.Error{Code: mcp.CodeMethodNotFound, Message: "method not supported"}})
 	}
 	select {

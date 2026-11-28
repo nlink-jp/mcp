@@ -6,6 +6,7 @@ import (
 	"sync"
 
 	"github.com/nlink-jp/mcp"
+	"github.com/nlink-jp/mcp/internal/jsonw"
 )
 
 // Info is what the protocol's own answers carry (design §3.3).
@@ -140,7 +141,7 @@ func (f *Frontend) initialize(in Incoming) []byte {
 	info := f.info
 	f.mu.Unlock()
 
-	res, _ := json.Marshal(struct {
+	res, _ := jsonw.Marshal(struct {
 		ProtocolVersion string             `json:"protocolVersion"`
 		Capabilities    json.RawMessage    `json:"capabilities"`
 		ServerInfo      mcp.Implementation `json:"serverInfo"`
@@ -156,7 +157,7 @@ func (f *Frontend) routeModern(in Incoming) (Incoming, []byte, bool) {
 		return in, ErrorReply(in.ID, problem(mcp.CodeInvalidParams, "missing or invalid "+mcp.MetaProtocolVersion)), false
 	}
 	if !supportedModern(version) { // 5.2
-		data, _ := json.Marshal(struct {
+		data, _ := jsonw.Marshal(struct {
 			Supported []string `json:"supported"`
 			Requested string   `json:"requested"`
 		}{mcp.ModernVersions(), clip(version)})
@@ -189,7 +190,7 @@ func supportedModern(v string) bool {
 
 func (f *Frontend) discover(in Incoming) []byte {
 	info := f.currentInfo()
-	res, _ := json.Marshal(struct {
+	res, _ := jsonw.Marshal(struct {
 		ResultType        string                     `json:"resultType"`
 		SupportedVersions []string                   `json:"supportedVersions"`
 		Capabilities      json.RawMessage            `json:"capabilities"`
@@ -202,7 +203,7 @@ func (f *Frontend) discover(in Incoming) []byte {
 }
 
 func serverInfoMeta(info Info) map[string]json.RawMessage {
-	si, _ := json.Marshal(info.Server)
+	si, _ := jsonw.Marshal(info.Server)
 	return map[string]json.RawMessage{mcp.MetaServerInfo: si}
 }
 
@@ -246,15 +247,15 @@ func ShapeResult(in Incoming, info Info, result json.RawMessage) ([]byte, error)
 			return nil, errors.New("server: the result's _meta must be an object")
 		}
 	}
-	si, err := json.Marshal(info.Server)
+	si, err := jsonw.Marshal(info.Server)
 	if err != nil {
 		return nil, err
 	}
 	meta[mcp.MetaServerInfo] = si
-	m, err := json.Marshal(meta)
+	m, err := jsonw.Marshal(meta)
 	if err != nil {
 		return nil, err
 	}
 	obj["_meta"] = m
-	return json.Marshal(obj)
+	return jsonw.Marshal(obj)
 }

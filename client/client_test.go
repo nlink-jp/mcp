@@ -638,6 +638,35 @@ func TestPeerRequests(t *testing.T) {
 	}
 }
 
+// Design §1: the client answers a server's request with the id as it came.
+func TestPeerRequestIDKeepsHTMLCharacters(t *testing.T) {
+	lf := newFake(t, true, func(f *fake, m msg) []string {
+		switch m.Method {
+		case "server/discover":
+			return []string{rpcError(m.ID, -32601, "")}
+		case "initialize":
+			return []string{result(m.ID, initOK)}
+		}
+		return nil
+	})
+	if _, err := open(t, lf, testOpts); err != nil {
+		t.Fatal(err)
+	}
+	lf.write(`{"jsonrpc":"2.0","id":"p<1&2>","method":"ping"}`)
+	lf.write(`{"jsonrpc":"2.0","id":"s<1>","method":"sampling/createMessage","params":{}}`)
+	waitFor(t, func() bool {
+		lf.mu.Lock()
+		defer lf.mu.Unlock()
+		n := 0
+		for _, m := range lf.received {
+			if strings.Contains(m.Raw, `"id":"p<1&2>"`) || strings.Contains(m.Raw, `"id":"s<1>"`) {
+				n++
+			}
+		}
+		return n == 2
+	})
+}
+
 // Knowledge "a synchronous write to a child's stdin is unbounded": a server
 // that stops reading must not hold the client past its deadline.
 func TestStuckServerDoesNotHoldTheClient(t *testing.T) {

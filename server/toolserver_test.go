@@ -427,7 +427,7 @@ func TestDefaultQueueDepthIs256(t *testing.T) {
 	})
 	h := start(t, s)
 	var release sync.Once
-	t.Cleanup(func() { release.Do(func() { close(block) }) }) // runs before start's cleanup waits for Serve
+	t.Cleanup(func() { release.Do(func() { close(block) }) }) // releases the handler when the test ends, pass or fail
 	h.send(initializeLine(`"2025-11-25"`))
 	h.next()
 	h.send(legacyCall("0", "block", `{}`)) // running
@@ -444,6 +444,40 @@ func TestDefaultQueueDepthIs256(t *testing.T) {
 	}()
 	if a := h.next(); string(a.ID) != "257" || a.Error == nil || a.Error.Message != "server busy" {
 		t.Fatalf("got %+v; a call within the default depth was refused, or none was", a)
+	}
+}
+
+// Design §1: a received id and a tool's text go back as the bytes that
+// arrived — json.Marshal wrote "a<b&c" as "a\u003cb\u0026c".
+func TestIDAndContentKeepHTMLCharacters(t *testing.T) {
+	s := newServer(t, Options{})
+	_ = s.AddTool(Tool{Name: "html", InputSchema: objSchema}, func(ctx context.Context, r *Request) (*Result, error) {
+		return &Result{Content: []json.RawMessage{json.RawMessage(`{"type":"text","text":"<b>x & y</b>"}`)}}, nil
+	})
+	h := start(t, s)
+	h.send(initializeLine(`"2025-11-25"`))
+	h.next()
+	raw := func() string {
+		t.Helper()
+		select {
+		case l := <-h.lines:
+			return l
+		case <-time.After(5 * time.Second):
+			t.Fatal("no answer")
+			return ""
+		}
+	}
+	h.send(`{"jsonrpc":"2.0","id":"a<b&c","method":"ping"}`)
+	if l := raw(); !strings.Contains(l, `"id":"a<b&c"`) {
+		t.Errorf("ping answered %s", l)
+	}
+	h.send(legacyCall(`"t<1>"`, "html", `{}`))
+	if l := raw(); !strings.Contains(l, `"id":"t<1>"`) || !strings.Contains(l, `<b>x & y</b>`) {
+		t.Errorf("call answered %s", l)
+	}
+	h.send(`{"jsonrpc":"2.0","id":"e&1","method":"no/such"}`)
+	if l := raw(); !strings.Contains(l, `"id":"e&1"`) {
+		t.Errorf("error answered %s", l)
 	}
 }
 

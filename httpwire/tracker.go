@@ -6,6 +6,8 @@ import (
 	"errors"
 	"net/http"
 	"sync"
+
+	"github.com/nlink-jp/mcp/internal/jsonw"
 )
 
 // Rejection is a tool removed from a tools/list result, and why.
@@ -201,17 +203,17 @@ func (t *Tracker) filterTools(body []byte, msg map[string]json.RawMessage, resul
 	if len(rejected) == 0 {
 		return body, nil, nil
 	}
-	k, err := json.Marshal(kept)
+	k, err := jsonw.Marshal(kept)
 	if err != nil {
 		return nil, nil, err
 	}
 	res["tools"] = k
-	r, err := json.Marshal(res)
+	r, err := jsonw.Marshal(res)
 	if err != nil {
 		return nil, nil, err
 	}
 	msg["result"] = r
-	out, err := json.Marshal(msg)
+	out, err := jsonw.Marshal(msg)
 	return out, rejected, err
 }
 

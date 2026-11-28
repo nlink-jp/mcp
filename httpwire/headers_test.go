@@ -196,6 +196,22 @@ func TestTrackerFiltersAndRemembersMarks(t *testing.T) {
 	}
 }
 
+// Design §1: a tools/list rebuilt after a rejection keeps the other tools'
+// text as it came.
+func TestTrackerRebuildKeepsHTMLCharacters(t *testing.T) {
+	tr := NewTracker()
+	_, _ = tr.Outgoing([]byte(`{"jsonrpc":"2.0","id":"l1","method":"tools/list","params":{` + modernMeta + `}}`))
+	out, rej, err := tr.Incoming([]byte(`{"jsonrpc":"2.0","id":"l1","result":{"tools":[
+		{"name":"bad","inputSchema":{"type":"object","properties":{"n":{"type":"number","x-mcp-header":"N"}}}},
+		{"name":"kept","description":"a<b & c>d","inputSchema":{"type":"object"}}]}}`))
+	if err != nil || len(rej) != 1 {
+		t.Fatalf("rejected %v, err %v", rej, err)
+	}
+	if !strings.Contains(string(out), `"description":"a<b & c>d"`) {
+		t.Errorf("rebuilt %s", out)
+	}
+}
+
 func TestTrackerLeavesLegacyToolsListAlone(t *testing.T) {
 	tr := NewTracker()
 	tr.Outgoing([]byte(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`))

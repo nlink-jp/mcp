@@ -13,6 +13,7 @@ import (
 
 	"github.com/nlink-jp/mcp"
 	"github.com/nlink-jp/mcp/httpwire"
+	"github.com/nlink-jp/mcp/internal/jsonw"
 	"github.com/nlink-jp/mcp/wire"
 )
 
@@ -139,7 +140,7 @@ func (s *ToolServer) AddTool(t Tool, h Handler) error {
 	if t.Annotations != nil && (!isObject(t.Annotations) || !json.Valid(t.Annotations)) {
 		return fmt.Errorf("server: tool %q: annotations must be a JSON object", t.Name)
 	}
-	def, err := json.Marshal(struct {
+	def, err := jsonw.Marshal(struct {
 		Name         string          `json:"name"`
 		Title        string          `json:"title,omitempty"`
 		Description  string          `json:"description"`
@@ -379,13 +380,13 @@ func (s *ToolServer) toolsList(in Incoming) []byte {
 	var res []byte
 	var err error
 	if in.Modern {
-		res, err = json.Marshal(struct {
+		res, err = jsonw.Marshal(struct {
 			Tools      []json.RawMessage `json:"tools"`
 			TTLMs      int64             `json:"ttlMs"`
 			CacheScope string            `json:"cacheScope"`
 		}{tools, s.info.TTLMillis, s.info.CacheScope})
 	} else {
-		res, err = json.Marshal(struct {
+		res, err = jsonw.Marshal(struct {
 			Tools []json.RawMessage `json:"tools"`
 		}{tools})
 	}
@@ -526,7 +527,7 @@ func (sv *serve) run(j *job) (reply []byte) {
 	if content == nil {
 		content = []json.RawMessage{}
 	}
-	raw, err := json.Marshal(struct {
+	raw, err := jsonw.Marshal(struct {
 		Content           []json.RawMessage `json:"content"`
 		StructuredContent json.RawMessage   `json:"structuredContent,omitempty"`
 		IsError           bool              `json:"isError,omitempty"`

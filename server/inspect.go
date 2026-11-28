@@ -15,6 +15,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/nlink-jp/mcp"
+	"github.com/nlink-jp/mcp/internal/jsonw"
 )
 
 // Kind is what a line holds.
@@ -225,14 +226,14 @@ func ErrorReply(id json.RawMessage, e *mcp.Error) []byte {
 	if len(id) == 0 {
 		id = nullID
 	}
-	b, err := json.Marshal(struct {
+	b, err := jsonw.Marshal(struct {
 		JSONRPC string          `json:"jsonrpc"`
 		ID      json.RawMessage `json:"id"`
 		Error   *mcp.Error      `json:"error"`
 	}{"2.0", id, e})
 	if err != nil {
 		// Only an invalid id or Data can fail; fall back to the plainest form.
-		b, _ = json.Marshal(struct {
+		b, _ = jsonw.Marshal(struct {
 			JSONRPC string          `json:"jsonrpc"`
 			ID      json.RawMessage `json:"id"`
 			Error   *mcp.Error      `json:"error"`
@@ -243,7 +244,7 @@ func ErrorReply(id json.RawMessage, e *mcp.Error) []byte {
 
 // resultReply builds a one-line JSON-RPC result response.
 func resultReply(id json.RawMessage, result json.RawMessage) []byte {
-	b, err := json.Marshal(struct {
+	b, err := jsonw.Marshal(struct {
 		JSONRPC string          `json:"jsonrpc"`
 		ID      json.RawMessage `json:"id"`
 		Result  json.RawMessage `json:"result"`
