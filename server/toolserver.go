@@ -52,14 +52,14 @@ type Handler func(ctx context.Context, req *Request) (*Result, error)
 type Options struct {
 	MaxLine       int           // default 16 MiB
 	Workers       int           // default 1, at most 64
-	QueueDepth    int           // default 16
+	QueueDepth    int           // default 256
 	ShutdownGrace time.Duration // default 5s; only after ctx cancellation or a failed write, not at EOF
 	Logger        *slog.Logger
 }
 
 const (
 	maxWorkers           = 64
-	defaultQueueDepth    = 16
+	defaultQueueDepth    = 256
 	defaultShutdownGrace = 5 * time.Second
 )
 

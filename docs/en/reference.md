@@ -244,8 +244,11 @@ error"; its text is logged, never sent.
 
 ### `type Options`
 
-`MaxLine` (16 MiB), `Workers` (1; at most 64), `QueueDepth` (16),
-`ShutdownGrace` (5s), `Logger`.
+`MaxLine` (16 MiB), `Workers` (1; at most 64), `QueueDepth` (256),
+`ShutdownGrace` (5s), `Logger`. A server whose cleanup has a bound of its own
+(a handler that removes a container after a cancellation, say) may set
+`ShutdownGrace` above that bound; left shorter, `Serve` returns, the process
+ends, and the cleanup is cut short.
 
 ### `type ToolServer`
 

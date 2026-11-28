@@ -185,7 +185,7 @@ Frontend を作ります。負の TTL、他のキャッシュの範囲、オブ�
 
 ### `type Options`
 
-`MaxLine`（16 MiB）、`Workers`（1、最大 64）、`QueueDepth`（16）、`ShutdownGrace`（5s）、`Logger`。
+`MaxLine`（16 MiB）、`Workers`（1、最大 64）、`QueueDepth`（256）、`ShutdownGrace`（5s）、`Logger`。後片づけに上限を持つサーバー（ハンドラが取り消しの後にコンテナを消すなど）は、`ShutdownGrace` をその上限より長くしてかまいません。短いままだと、`Serve` が戻ってプロセスが終わり、後片づけが途中で切れます。
 
 ### `type ToolServer`
 

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -408,6 +409,42 @@ func TestQueueFullIsBusyAndPingStillAnswered(t *testing.T) {
 		t.Fatalf("ping while busy: %+v", a)
 	}
 	close(block)
+}
+
+// Design §3.5: QueueDepth defaults to 256 (it was 16; the 32 migrated servers
+// all set 256). One call runs, 256 wait, and only the next one is busy.
+func TestDefaultQueueDepthIs256(t *testing.T) {
+	s := newServer(t, Options{})
+	block := make(chan struct{})
+	started := make(chan struct{}, 1)
+	_ = s.AddTool(Tool{Name: "block", InputSchema: objSchema}, func(ctx context.Context, r *Request) (*Result, error) {
+		select {
+		case started <- struct{}{}:
+		default:
+		}
+		<-block
+		return &Result{}, nil
+	})
+	h := start(t, s)
+	var release sync.Once
+	t.Cleanup(func() { release.Do(func() { close(block) }) }) // runs before start's cleanup waits for Serve
+	h.send(initializeLine(`"2025-11-25"`))
+	h.next()
+	h.send(legacyCall("0", "block", `{}`)) // running
+	<-started
+	// Sent from a goroutine: with a smaller depth the busy answers outrun the
+	// harness's buffer, and a test that writes and reads in one goroutine
+	// would hang instead of failing.
+	go func() {
+		for i := 1; i <= 257; i++ {
+			if _, err := io.WriteString(h.in, legacyCall(strconv.Itoa(i), "block", `{}`)+"\n"); err != nil {
+				return
+			}
+		}
+	}()
+	if a := h.next(); string(a.ID) != "257" || a.Error == nil || a.Error.Message != "server busy" {
+		t.Fatalf("got %+v; a call within the default depth was refused, or none was", a)
+	}
 }
 
 func TestOverlongLineThenValidRequest(t *testing.T) {
