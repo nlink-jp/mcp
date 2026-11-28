@@ -21,11 +21,20 @@ to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
-- `httpwire.Classify` no longer escapes HTML characters when it rewrites the
-  id of an upstream's error, nor in the errors it synthesizes: `<`, `>` and
-  `&` in the upstream's message reach the client as they came (they were
-  written as `\u003c` and the like). The order of members may change; the
-  values do not.
+- Everything the module writes keeps HTML characters (design §1). It used
+  `json.Marshal`, which writes `<`, `>` and `&` as `\u003c` and the like even
+  inside a `json.RawMessage`, so:
+  - a server answered a request whose id was `"a<b&c"` with the id
+    `"a\u003cb\u0026c"` (measured), and a client answered a server's request
+    the same way — not the id as it came;
+  - a tool's text, a relay's rebuilt `tools/list` and the body `Classify`
+    delivers or synthesizes had their `<`, `>` and `&` rewritten.
+  The values were equal, but a peer that compares ids as bytes did not match.
+  One encoder (`internal/jsonw`) now writes everything, and an architecture
+  test keeps `json.Marshal` out of `client`, `server`, `httpwire` and `wire`.
+  A rebuilt object may still compact whitespace and reorder members.
+- `httpwire.Classify` given an id that is not JSON synthesizes an error with
+  a `null` id instead of an empty body.
 
 ### Documentation
 

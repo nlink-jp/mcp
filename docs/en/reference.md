@@ -467,8 +467,8 @@ for logs only).
 ### `Classify(id json.RawMessage, status int, contentType string, body []byte) Outcome`
 
 202 or an empty 2xx is Accepted; SSE is Stream; JSON is Deliver. A non-2xx
-JSON-RPC error body is Deliver with its id set to `id` (no other value's bytes
-change; HTML characters are not escaped); anything else is a
+JSON-RPC error body is Deliver with its id set to `id` (no other value changes;
+whitespace and member order may; HTML characters are not escaped); anything else is a
 synthesized -32603 (so a dual-era client falls back). A failed notification
 POST is Drop.
 

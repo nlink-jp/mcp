@@ -353,7 +353,7 @@ x-mcp-header の印。`Path`（properties のキーの並び）と `Header`。
 
 ### `Classify(id json.RawMessage, status int, contentType string, body []byte) Outcome`
 
-202 や空の 2xx は Accepted、SSE は Stream、JSON は Deliver。2xx 以外の JSON-RPC のエラー本文は、id を `id` に直して Deliver（ほかの値のバイトは変えません。HTML の文字も逃がしません）。それ以外は作った -32603（両対応のクライアントが旧方式に戻れるように）。通知の POST の失敗は Drop。
+202 や空の 2xx は Accepted、SSE は Stream、JSON は Deliver。2xx 以外の JSON-RPC のエラー本文は、id を `id` に直して Deliver（ほかの値は変えません。空白とメンバーの順は変わることがあります。HTML の文字は逃がしません）。それ以外は作った -32603（両対応のクライアントが旧方式に戻れるように）。通知の POST の失敗は Drop。
 
 ## Package `github.com/nlink-jp/mcp/probe`
 
