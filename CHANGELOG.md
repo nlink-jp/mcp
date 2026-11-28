@@ -4,6 +4,34 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project adheres
 to [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- `httpwire.Tracker.IsEraProbe(id)`: whether the remembered request with this
+  id is the era probe (`server/discover`). A relay logs a legacy upstream's
+  refusal of the probe without spelling the method itself (organization
+  ADR-031 §4).
+
+### Changed
+
+- `server.Options.QueueDepth` defaults to 256 (it was 16). All 32 in-house
+  servers that moved onto the module set 256 themselves: with 16, the 17th
+  call waiting behind a long one was refused as "server busy".
+
+### Fixed
+
+- `httpwire.Classify` no longer escapes HTML characters when it rewrites the
+  id of an upstream's error, nor in the errors it synthesizes: `<`, `>` and
+  `&` in the upstream's message reach the client as they came (they were
+  written as `\u003c` and the like). The order of members may change; the
+  values do not.
+
+### Documentation
+
+- The reference manual says a server whose cleanup has a bound of its own may
+  set `ShutdownGrace` above it.
+
 ## [0.3.0] - 2026-11-27
 
 ### Changed
