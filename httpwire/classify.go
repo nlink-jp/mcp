@@ -84,7 +84,7 @@ func Classify(id json.RawMessage, status int, contentType string, body []byte) O
 				// upstream put (legacy servers answer a sessionless request
 				// with id null).
 				msg["id"] = id
-				if b, err := json.Marshal(msg); err == nil {
+				if b, err := marshal(msg); err == nil {
 					out = b
 				}
 			}
@@ -99,7 +99,7 @@ func isModernCode(code int) bool { return code == -32020 || code == -32021 || co
 // synthesize builds a JSON-RPC error with a code that is not a recognized
 // modern error, so a dual-era client falls back.
 func synthesize(id json.RawMessage, message string) []byte {
-	b, _ := json.Marshal(struct {
+	b, _ := marshal(struct {
 		JSONRPC string          `json:"jsonrpc"`
 		ID      json.RawMessage `json:"id"`
 		Error   struct {
@@ -111,6 +111,18 @@ func synthesize(id json.RawMessage, message string) []byte {
 		Message string `json:"message"`
 	}{codeInternalError, message}})
 	return b
+}
+
+// marshal is json.Marshal without HTML escaping: the bytes of an upstream's
+// message stay as they came (design §5.5; json.Marshal writes < as \u003c).
+func marshal(v any) ([]byte, error) {
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(v); err != nil {
+		return nil, err
+	}
+	return bytes.TrimSuffix(buf.Bytes(), []byte("\n")), nil
 }
 
 func describeType(contentType string) string {

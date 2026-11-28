@@ -31,7 +31,7 @@ func TestClassify(t *testing.T) {
 		{"404 with -32601", id, 404, "application/json", `{"jsonrpc":"2.0","id":7,"error":{"code":-32601,"message":"nf"}}`, Deliver, true, `-32601`},
 		{"400 with -32601", id, 400, "application/json", `{"jsonrpc":"2.0","id":7,"error":{"code":-32601,"message":"nf"}}`, Deliver, false, `-32601`},
 		{"400 empty", id, 400, "", "", Synthesized, false, `upstream answered HTTP 400"`},
-		{"400 HTML", id, 400, "text/html", "<html>\nBad\x00</html>", Synthesized, false, `HTTP 400: \u003chtml\u003eBad\u003c/html\u003e`},
+		{"400 HTML", id, 400, "text/html", "<html>\nBad\x00</html>", Synthesized, false, `HTTP 400: <html>Bad</html>`},
 		{"500 broken JSON", id, 500, "application/json", `{"jsonrpc":`, Synthesized, false, `HTTP 500`},
 		{"400 JSON but not JSON-RPC", id, 400, "application/json", `{"error":"x"}`, Synthesized, false, `HTTP 400`},
 		{"notification failure", nil, 400, "", "", Drop, false, ""},
@@ -73,6 +73,23 @@ func TestClassifyFixesTheID(t *testing.T) {
 	body := `{"jsonrpc":"2.0","id":"req-1","error":{"code":-32600,"message":"x"}}`
 	if o := Classify(json.RawMessage(`"req-1"`), 400, "application/json", []byte(body)); string(o.Body) != body {
 		t.Error("a correct body was rewritten")
+	}
+}
+
+// Design §5.5: rewriting the id changes no other value's bytes; HTML
+// characters are not escaped (json.Marshal wrote them as \u003c and the like).
+func TestClassifyKeepsHTMLCharacters(t *testing.T) {
+	body := `{"jsonrpc":"2.0","id":null,"error":{"code":-32600,"message":"a<b & c>d"}}`
+	o := Classify(json.RawMessage(`"req-1"`), 400, "application/json", []byte(body))
+	if !strings.Contains(string(o.Body), `"message":"a<b & c>d"`) || !strings.Contains(string(o.Body), `"id":"req-1"`) {
+		t.Errorf("delivered %s", o.Body)
+	}
+	if strings.HasSuffix(string(o.Body), "\n") {
+		t.Error("the body ends in a newline")
+	}
+	o = Classify(json.RawMessage(`1`), 502, "text/html", []byte("<p>a & b</p>"))
+	if !strings.Contains(string(o.Body), "<p>a & b</p>") {
+		t.Errorf("synthesized %s", o.Body)
 	}
 }
 
