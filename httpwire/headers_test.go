@@ -117,6 +117,33 @@ func TestTrackerLearnsTheLegacyVersion(t *testing.T) {
 	}
 }
 
+// Design §5.4 (ADR-031 §4): a relay learns that the request a legacy upstream
+// refused was the era probe without reading the method itself.
+func TestTrackerIsEraProbe(t *testing.T) {
+	tr := NewTracker()
+	_, _ = tr.Outgoing([]byte(`{"jsonrpc":"2.0","id":"p","method":"server/discover","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28"}}}`))
+	_, _ = tr.Outgoing([]byte(`{"jsonrpc":"2.0","id":2,"method":"tools/list"}`))
+	if !tr.IsEraProbe(json.RawMessage(`"p"`)) {
+		t.Error("the probe's id is not the probe")
+	}
+	if !tr.IsEraProbe(json.RawMessage(` "p" `)) {
+		t.Error("the probe's id with spaces is not the probe")
+	}
+	if tr.IsEraProbe(json.RawMessage(`2`)) {
+		t.Error("tools/list is the probe")
+	}
+	if tr.IsEraProbe(json.RawMessage(`99`)) || tr.IsEraProbe(nil) {
+		t.Error("an unknown id is the probe")
+	}
+	if !tr.IsEraProbe(json.RawMessage(`"p"`)) {
+		t.Error("IsEraProbe removed what it read")
+	}
+	_, _, _ = tr.Incoming([]byte(`{"jsonrpc":"2.0","id":"p","error":{"code":-32601,"message":"nf"}}`))
+	if tr.IsEraProbe(json.RawMessage(`"p"`)) {
+		t.Error("still the probe after Incoming removed it")
+	}
+}
+
 func TestTrackerFiltersAndRemembersMarks(t *testing.T) {
 	tr := NewTracker()
 	tr.Outgoing([]byte(`{"jsonrpc":"2.0","id":"l1","method":"tools/list","params":{` + modernMeta + `}}`))

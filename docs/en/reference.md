@@ -444,6 +444,14 @@ body comes back byte for byte.
 
 The learned version; the learned marks.
 
+### `(*Tracker) IsEraProbe(id json.RawMessage) bool`
+
+True when the remembered request with this id is the modern probe
+(`server/discover`); false for an id not remembered and for any other request.
+It removes nothing, so call it before `Incoming`. A relay can log that a legacy
+upstream refused the probe without reading the method itself (organization
+ADR-031 §4).
+
 ### `type OutcomeKind`
 
 `Deliver`, `Accepted`, `Stream`, `Synthesized`, `Drop`.

@@ -49,6 +49,19 @@ func (t *Tracker) LegacyVersion() string {
 	return t.legacyVersion
 }
 
+// IsEraProbe reports whether the remembered request with this id is the
+// modern era probe (server/discover), so a relay can tell a legacy upstream's
+// refusal of the probe from another failure without reading the method
+// itself (design §5.4, organization ADR-031 §4). It removes nothing; call it
+// before Incoming.
+func (t *Tracker) IsEraProbe(id json.RawMessage) bool {
+	key := idKey(id)
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	req, ok := t.pending[key]
+	return ok && req.method == "server/discover"
+}
+
 // Marks implements Schemas.
 func (t *Tracker) Marks(tool string) ([]Mark, bool) {
 	t.mu.Lock()

@@ -339,6 +339,10 @@ x-mcp-header の印。`Path`（properties のキーの並び）と `Header`。
 
 覚えた版。覚えた印。
 
+### `(*Tracker) IsEraProbe(id json.RawMessage) bool`
+
+覚えている id の要求が新方式の探り（`server/discover`）なら true。覚えていない id とほかの要求には false。何も外さないので、`Incoming` より前に呼びます。旧方式の上流が探りを断ったことを、method を自分で読まずにログに書けます（組織 ADR-031 §4）。
+
 ### `type OutcomeKind`
 
 `Deliver`、`Accepted`、`Stream`、`Synthesized`、`Drop`。
