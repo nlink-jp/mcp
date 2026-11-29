@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Approved (2026-11-27) |
+| Status | Approved (2026-11-27); carried out — all 32 servers moved (2026-11-28). The layers it kept in each server (the adapting layer, the decoder, the error type, the job managers) then moved into nlink-jp/mcptool (organization ADR-031; mcptool's `docs/en/migration.md`, carried out 2026-11-29). A new server is built on mcptool, not by this document |
 | Covers | The 32 in-house stdio MCP servers (organization ADR-030 §5, step 4) |
 | Requires | nlink-jp/mcp v0.3.0 (the amended meaning of EOF; detailed design §3.5) |
 | Oracles | Organization ADR-030, this document, each repository's ADR |

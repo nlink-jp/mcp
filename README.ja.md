@@ -18,7 +18,7 @@ Go モジュールです。これを使う実装は、すべて **両時代対�
 |---|---|
 | `github.com/nlink-jp/mcp` | 版、`_meta` のキー、エラーコード、JSON-RPC のエラー型 |
 | `github.com/nlink-jp/mcp/wire` | 1 行 1 メッセージの枠付け（行の長さの上限つき） |
-| `github.com/nlink-jp/mcp/server` | 両時代対応の stdio のツールサーバーと、中継が使う下位層 |
+| `github.com/nlink-jp/mcp/server` | 両時代対応の stdio のツールサーバーと、中継が使う下位層。nlink-jp のサーバーは、このサーバーを組み立てる [nlink-jp/mcptool](https://github.com/nlink-jp/mcptool) に載せる。ほかで組み立てたものは `check-org.sh` が断る（組織 ADR-031） |
 | `github.com/nlink-jp/mcp/client` | 両時代対応の stdio のクライアント（探り・戻り・期限・呼び出し） |
 | `github.com/nlink-jp/mcp/httpwire` | Streamable HTTP のヘッダ、`x-mcp-header`、上流側の Tracker、応答の判定 |
 | `github.com/nlink-jp/mcp/probe` | 検証用の探りのサーバーとクライアント（仕様の文から書いたもの） |

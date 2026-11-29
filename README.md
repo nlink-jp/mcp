@@ -21,7 +21,7 @@ design are in [`docs/en/`](docs/en/) ([RFP](docs/en/mcp-rfp.md),
 |---|---|
 | `github.com/nlink-jp/mcp` | Versions, `_meta` keys, error codes and the JSON-RPC error type |
 | `github.com/nlink-jp/mcp/wire` | One-message-per-line framing with a line-length cap |
-| `github.com/nlink-jp/mcp/server` | A dual-era stdio tool server, and the lower layer relays use |
+| `github.com/nlink-jp/mcp/server` | A dual-era stdio tool server, and the lower layer relays use. nlink-jp's own servers are built on [nlink-jp/mcptool](https://github.com/nlink-jp/mcptool), which builds this server; `check-org.sh` refuses one built elsewhere (organization ADR-031) |
 | `github.com/nlink-jp/mcp/client` | A dual-era stdio client: probe, fallback, deadlines, calls |
 | `github.com/nlink-jp/mcp/httpwire` | Streamable HTTP headers, `x-mcp-header`, the upstream Tracker, answer classification |
 | `github.com/nlink-jp/mcp/probe` | Probe servers and clients for verification, written from the specification text |

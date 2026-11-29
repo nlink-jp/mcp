@@ -28,6 +28,11 @@ err = s.AddTool(server.Tool{Name: "lookup", Description: "…", InputSchema: sch
 err = s.Serve(ctx, os.Stdin, os.Stdout)
 ```
 
+nlink-jp's own servers do not write this: they are built on
+[nlink-jp/mcptool](https://github.com/nlink-jp/mcptool), which builds the
+`ToolServer`, decodes the arguments and shapes the errors, and `check-org.sh`
+refuses a `ToolServer` built elsewhere (organization ADR-031).
+
 A client of a server process the consumer launched:
 
 ```go

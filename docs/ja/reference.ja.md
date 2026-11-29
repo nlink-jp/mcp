@@ -22,6 +22,10 @@ err = s.AddTool(server.Tool{Name: "lookup", Description: "…", InputSchema: sch
 err = s.Serve(ctx, os.Stdin, os.Stdout)
 ```
 
+nlink-jp のサーバーは、これを自分で書きません。`ToolServer` を組み立て、引数を読み、誤りの形を整える
+[nlink-jp/mcptool](https://github.com/nlink-jp/mcptool) に載せます。ほかで組み立てた `ToolServer` は
+`check-org.sh` が断ります（組織 ADR-031）。
+
 利用側が起動したサーバーのプロセスへのクライアント:
 
 ```go
